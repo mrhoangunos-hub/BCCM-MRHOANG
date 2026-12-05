@@ -2389,7 +2389,7 @@
             console.warn("Anonymous chưa bật, dùng chế độ không đăng nhập");
             return null;
           }
-          throw err;
+          if (/ADMIN_ONLY_OPERATION|OPERATION_NOT_ALLOWED/i.test(String(err && err.message))) return null; throw err;
         });
       }
 
