@@ -1,0 +1,19 @@
+{
+  "name": "Sổ Lương & Tăng Ca — Mr Hoàng",
+  "short_name": "Mr Hoàng",
+  "description": "Chấm công, tính lương và tăng ca — đồng bộ máy tính & điện thoại",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "orientation": "any",
+  "lang": "vi",
+  "background_color": "#081430",
+  "theme_color": "#084298",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

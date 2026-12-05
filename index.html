@@ -3,6 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#084298" />
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Mr Hoàng" />
   <title>Sổ Lương &amp; Tăng Ca — ꧁ᬊᬁHoàng Algo ᬊ᭄꧂</title>
   <style>
     /* =========================================================================
@@ -3962,6 +3969,29 @@
         renderAll();
         startFbLive();
       });
+    })();
+  </script>
+  <button type="button" id="btnInstallApp" style="display:none; position:fixed; right:16px; bottom:16px; z-index:9999; padding:10px 16px; border:none; border-radius:999px; background:#084298; color:#fff; font-weight:700; font-size:0.9rem; box-shadow:0 8px 24px rgba(8,66,152,.35); cursor:pointer;">&#128229; Cài app về máy</button>
+  <script>
+    (function () {
+      if ("serviceWorker" in navigator) {
+        window.addEventListener("load", function () {
+          navigator.serviceWorker.register("sw.js").catch(function (e) { console.warn("SW:", e); });
+        });
+      }
+      var deferred = null;
+      var btn = document.getElementById("btnInstallApp");
+      window.addEventListener("beforeinstallprompt", function (e) {
+        e.preventDefault();
+        deferred = e;
+        btn.style.display = "block";
+      });
+      btn.addEventListener("click", function () {
+        if (!deferred) return;
+        deferred.prompt();
+        deferred.userChoice.finally(function () { deferred = null; btn.style.display = "none"; });
+      });
+      window.addEventListener("appinstalled", function () { btn.style.display = "none"; });
     })();
   </script>
 </body>
