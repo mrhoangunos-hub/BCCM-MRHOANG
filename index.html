@@ -1351,7 +1351,10 @@
           <span>3. Tổng quan &amp; KPI</span>
           <span class="lock-chip" data-lock-badge="overview">&#128274;</span>
         </button>
-        <button type="button" class="nav-tab" data-page="data">4. Dữ liệu &amp; Xuất file</button>
+        <button type="button" class="nav-tab" data-page="data">
+          <span>4. Dữ liệu &amp; Xuất file</span>
+          <span class="lock-chip" data-lock-badge="data">&#128274;</span>
+        </button>
       </nav>
     </div>
   </header>
@@ -1998,14 +2001,21 @@
       /* ================================================================ */
       var STORAGE_KEY = "so_luong_tang_ca_hoang_algo_v2";
       var DEFAULT_PIN = "761991";
+      var DATA_PIN = "12021991"; // mật khẩu riêng mở tab 4
       var STD_HOURS = 9.5;
       var SUNDAY_DEFAULT_HOURS = 7.5;
       var DEFAULT_MONTH = "2026-12";
 
       var PROTECTED_PAGES = {
         payroll: true,
-        overview: true
+        overview: true,
+        data: true
       };
+      var dataUnlocked = false;
+
+      function isPageUnlocked(pageName) {
+        return pageName === "data" ? dataUnlocked : state.sessionUnlocked;
+      }
 
       function toNumber(val) {
         if (typeof val === "number") {
@@ -2880,6 +2890,7 @@
       function getPageLabel(pageName) {
         if (pageName === "payroll") return "2. Bảng lương chi tiết";
         if (pageName === "overview") return "3. Tổng quan & KPI";
+        if (pageName === "data") return "4. Dữ liệu & Xuất file";
         return pageName;
       }
 
@@ -2907,11 +2918,12 @@
 
       function lockProtectedPages() {
         state.sessionUnlocked = false;
+        dataUnlocked = false;
         if (PROTECTED_PAGES[state.activePage]) {
           state.activePage = "calendar";
         }
         renderAll();
-        showToast("Đã khóa trang Bảng lương chi tiết & Tổng quan & KPI");
+        showToast("Đã khóa trang 2, 3 và 4");
       }
 
       function handleChangePin(newPinRaw) {
@@ -3295,7 +3307,7 @@
       }
 
       function switchPage(pageName) {
-        if (PROTECTED_PAGES[pageName] && !state.sessionUnlocked) {
+        if (PROTECTED_PAGES[pageName] && !isPageUnlocked(pageName)) {
           openPinModal(pageName);
           return;
         }
@@ -3317,16 +3329,19 @@
       function updateLockBadges() {
         var badges = document.querySelectorAll("[data-lock-badge]");
         for (var i = 0; i < badges.length; i++) {
-          badges[i].textContent = state.sessionUnlocked ? "🔓" : "🔒";
+          badges[i].textContent = isPageUnlocked(badges[i].getAttribute("data-lock-badge")) ? "🔓" : "🔒";
         }
       }
 
       document.getElementById("pinForm").addEventListener("submit", function (e) {
         e.preventDefault();
         var entered = String(document.getElementById("inpPinCode").value || "").trim();
-        if (entered === state.lockPin) {
-          state.sessionUnlocked = true;
-          var target = state.pendingProtectedPage || "payroll";
+        var pendingPage = state.pendingProtectedPage || "payroll";
+        var okPin = pendingPage === "data" ? DATA_PIN : state.lockPin;
+        if (entered === okPin) {
+          if (pendingPage === "data") dataUnlocked = true;
+          else state.sessionUnlocked = true;
+          var target = pendingPage;
           closePinModal();
           state.activePage = target;
           renderAll();
