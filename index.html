@@ -353,6 +353,21 @@
     }
 
 
+
+    /* ===== CHẤM CÔNG TỰ ĐỘNG ===== */
+    .auto-card { margin-bottom: 18px; }
+    .auto-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+    .auto-status { font-size: 0.88rem; color: var(--text); margin-top: 6px; }
+    .auto-status .muted { color: var(--text-muted); }
+    .auto-settings { margin-top: 10px; }
+    .auto-settings summary { cursor: pointer; font-size: 0.82rem; font-weight: 700; color: var(--primary); }
+    .auto-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-top: 10px; }
+    .auto-grid label { font-size: 0.72rem; font-weight: 700; color: var(--text-muted); display: flex; flex-direction: column; gap: 3px; }
+    .auto-grid .tbl-input { width: 100%; text-align: left; }
+    .auto-pending { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+    .auto-pending-item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border: 1px solid var(--warning); background: var(--warning-bg); border-radius: 10px; font-size: 0.84rem; }
+    .auto-pending-item .tbl-input { width: 80px; }
+
     /* ===== BẢNG THƯỞNG CUỐI NĂM (LƯƠNG THÁNG 13) ===== */
     .left-stack { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
     .bonus-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
@@ -1532,6 +1547,45 @@
          TRANG 1: LỊCH CHẤM CÔNG
          ===================================================================== -->
     <section id="page-calendar" class="page-view active">
+      <div class="card auto-card" id="autoAttCard">
+        <div class="auto-top">
+          <div>
+            <h2 class="section-title" style="margin:0;">Chấm công tự động theo giờ mở máy</h2>
+            <div id="autoStatus" class="auto-status"></div>
+          </div>
+          <label class="switch-wrap">
+            <input type="checkbox" id="autoEnabled" style="width:16px; height:16px; accent-color:var(--primary);" />
+            <span>Bật tự động trên máy này</span>
+          </label>
+        </div>
+        <div id="autoPending" class="auto-pending"></div>
+        <details class="auto-settings">
+          <summary>Cài đặt khung giờ</summary>
+          <div class="auto-grid">
+            <label>Mở máy từ<input type="time" id="autoStartFrom" class="tbl-input" /></label>
+            <label>Mở máy đến<input type="time" id="autoStartTo" class="tbl-input" /></label>
+            <label>Giờ vào chuẩn<input type="time" id="autoStdStart" class="tbl-input" /></label>
+            <label>Tắt máy từ<input type="time" id="autoEndFrom" class="tbl-input" /></label>
+            <label>Tắt máy đến<input type="time" id="autoEndTo" class="tbl-input" /></label>
+            <label>Giờ ra chuẩn<input type="time" id="autoStdEnd" class="tbl-input" /></label>
+            <label>Nghỉ trưa (giờ)<input type="number" id="autoLunch" class="tbl-input" step="0.25" min="0" /></label>
+            <label>Bắt đầu tự chấm từ ngày<input type="date" id="autoStartDate" class="tbl-input" /></label>
+          </div>
+          <p class="section-desc" style="margin-top:10px;">Mở máy trong khung giờ vào và tắt trong khung giờ ra thì tính đủ ngày (7:30–18:00 trừ nghỉ trưa = 9,5h). Vào muộn hơn thì trừ theo giờ thực tế. Ngoài khung giờ ra (tăng ca, về sớm) thì app hỏi bạn nhập giờ thực tế. Ngày đã tự nhập hoặc đã tắt công sẽ không bị ghi đè. Các ngày trước ngày bắt đầu và mọi Chủ nhật không bao giờ được tự chấm.</p>
+        </details>
+        <details class="auto-settings">
+          <summary>Tự mở app khi bật máy tính</summary>
+          <p class="section-desc" style="margin-top:10px;">Trang web không tự thêm mình vào danh sách khởi động của Windows được, nên bạn tải tệp nhỏ bên dưới và đặt vào thư mục khởi động một lần:</p>
+          <ol class="section-desc" style="margin:6px 0 10px 18px; line-height:1.6;">
+            <li>Bấm <strong>Tải tệp tự mở app</strong>.</li>
+            <li>Nhấn <strong>Win + R</strong>, gõ <strong>shell:startup</strong>, Enter.</li>
+            <li>Chép tệp vừa tải vào thư mục đó. Từ lần bật máy sau, app tự mở và bắt đầu tính giờ.</li>
+            <li><strong>Muốn tắt:</strong> xóa tệp đó khỏi thư mục khởi động (hoặc bỏ tick “Bật tự động trên máy này” ở trên để app vẫn mở nhưng không chấm công).</li>
+          </ol>
+          <button type="button" class="btn btn-soft-success btn-sm" data-auto-bat="1">Tải tệp tự mở app</button>
+        </details>
+      </div>
+
       <div class="kpi-grid">
         <div class="card">
           <div class="kpi-label">Tổng giờ &amp; ngày công</div>
@@ -3759,6 +3813,277 @@
         handlePayrollFieldChange({ target: inp });
       });
 
+      /* =====================================================================
+         CHẤM CÔNG TỰ ĐỘNG THEO GIỜ MỞ MÁY / TẮT MÁY (lưu riêng trên từng thiết bị)
+         - Giờ vào  = lần đầu app mở trong ngày
+         - Giờ ra   = lần cuối app còn hoạt động (nhịp tim 30 giây)
+         ===================================================================== */
+      var AUTO_KEY = "so_luong_auto_v1";
+      var auto = {
+        cfg: {
+          enabled: !/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent),
+          startFrom: "07:25", startTo: "07:35", stdStart: "07:30",
+          endFrom: "18:00", endTo: "18:15", stdEnd: "18:00", lunch: 1
+        },
+        startDate: "",
+        log: {}
+      };
+      var autoPendingSig = null;
+
+      function autoLoad() {
+        try {
+          var raw = localStorage.getItem(AUTO_KEY);
+          if (!raw) return;
+          var p = JSON.parse(raw);
+          if (p.cfg) Object.keys(auto.cfg).forEach(function (k) { if (p.cfg[k] !== undefined) auto.cfg[k] = p.cfg[k]; });
+          if (p.log && typeof p.log === "object") auto.log = p.log;
+          if (typeof p.startDate === "string") auto.startDate = p.startDate;
+        } catch (e) {}
+      }
+      function autoIsSunday(key) {
+        return new Date(parseInt(key.slice(0, 4), 10), parseInt(key.slice(5, 7), 10) - 1, parseInt(key.slice(8, 10), 10)).getDay() === 0;
+      }
+      function autoSave() {
+        try { localStorage.setItem(AUTO_KEY, JSON.stringify(auto)); } catch (e) {}
+      }
+      function aToMin(t) {
+        var a = String(t || "0:0").split(":");
+        return (parseInt(a[0], 10) || 0) * 60 + (parseInt(a[1], 10) || 0);
+      }
+      function aToStr(m) {
+        return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+      }
+      function aDateKey(d) {
+        return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+      }
+
+      // Tính giờ làm từ giờ vào / ra. outIsNormal = tắt máy trong khung giờ ra => lấy giờ ra chuẩn.
+      function autoCalcHours(inM, outM, outIsNormal) {
+        var c = auto.cfg;
+        var effStart = inM <= aToMin(c.startTo) ? aToMin(c.stdStart) : inM;
+        var effEnd = outIsNormal ? aToMin(c.stdEnd) : outM;
+        var span = effEnd - effStart;
+        if (span > 6 * 60) span -= Math.round(toNumber(c.lunch) * 60);
+        return Math.max(0, Math.round(span / 60 * 100) / 100);
+      }
+
+      function autoWriteDay(key, hours, label, confirmed) {
+        var ym = key.slice(0, 7);
+        var mObj = getMonthObj(ym);
+        mObj.days = mObj.days || {};
+        mObj.days[key] = {
+          worked: true,
+          hours: hours,
+          isNight: false,
+          isHoliday: false,
+          note: label,
+          auto: !confirmed
+        };
+        mObj.manualHoursMode = false;
+      }
+
+      // Trả về true nếu dữ liệu tháng bị thay đổi
+      function autoProcessDay(key, isToday, nowMin) {
+        var log = auto.log[key];
+        var c = auto.cfg;
+        if (!log || log.status === "dismissed") return false;
+        // Chỉ tự chấm từ ngày bắt đầu trở đi, và không bao giờ tự chấm Chủ nhật
+        if (key < auto.startDate || autoIsSunday(key)) { log.status = "dismissed"; return false; }
+        var inM = aToMin(log.in);
+        var outM = aToMin(log.out);
+        var endFrom = aToMin(c.endFrom);
+        var endTo = aToMin(c.endTo);
+        var mObj = getMonthObj(key.slice(0, 7));
+        mObj.days = mObj.days || {};
+        var entry = mObj.days[key];
+        var inWin = outM >= endFrom && outM <= endTo;
+
+        if (log.status === "open") {
+          if (entry && !entry.auto) { log.status = "dismissed"; return false; }
+          if (inM >= endFrom) { log.status = "dismissed"; return false; }
+          if (isToday && nowMin < endFrom) return false;
+          if (inWin) {
+            var h = autoCalcHours(inM, outM, true);
+            if (h < 2) { log.status = "dismissed"; return false; }
+            autoWriteDay(key, h, "Tự động " + log.in + "–" + aToStr(aToMin(c.stdEnd)));
+            log.status = "written";
+            return true;
+          }
+          if (outM > endTo || !isToday) { log.status = "pending"; }
+          return false;
+        }
+        if (log.status === "written") {
+          if (!entry) { log.status = "dismissed"; return false; }
+          if (entry.auto && isToday && outM > endTo) {
+            delete mObj.days[key];
+            log.status = "pending";
+            return true;
+          }
+          return false;
+        }
+        if (log.status === "pending") {
+          if (entry && !entry.auto) log.status = "dismissed";
+        }
+        return false;
+      }
+
+      function autoTick() {
+        if (!auto.cfg.enabled) { autoRenderStatus(); return; }
+        var now = new Date();
+        var nowMin = now.getHours() * 60 + now.getMinutes();
+        var key = aDateKey(now);
+        var log = auto.log[key];
+        if (!log) {
+          if (nowMin < 300 || autoIsSunday(key) || key < auto.startDate) { autoRenderStatus(); return; }
+          log = auto.log[key] = { in: aToStr(nowMin), out: aToStr(nowMin), status: "open" };
+        } else if (aToMin(log.out) <= nowMin) {
+          log.out = aToStr(nowMin);
+        }
+        var changed = false;
+        Object.keys(auto.log).forEach(function (k) {
+          if (autoProcessDay(k, k === key, nowMin)) changed = true;
+        });
+        // dọn nhật ký quá 90 ngày
+        var cutoff = aDateKey(new Date(now.getTime() - 90 * 86400000));
+        Object.keys(auto.log).forEach(function (k) { if (k < cutoff) delete auto.log[k]; });
+        autoSave();
+        if (changed) {
+          saveToStorage();
+          renderAll();
+          showToast("Đã tự động cập nhật chấm công ngày " + key.slice(8, 10) + "/" + key.slice(5, 7), "success");
+        }
+        autoRenderStatus();
+      }
+
+      function autoPendingList() {
+        return Object.keys(auto.log).sort().reverse().filter(function (k) {
+          return auto.log[k].status === "pending";
+        });
+      }
+
+      function autoRenderStatus() {
+        var c = auto.cfg;
+        var el = document.getElementById("autoStatus");
+        if (!el) return;
+        var key = aDateKey(new Date());
+        var log = auto.log[key];
+        var txt;
+        if (!c.enabled) {
+          txt = '<span class="muted">Đang tắt — chấm công thủ công như bình thường.</span>';
+        } else if (autoIsSunday(key)) {
+          txt = '<span class="muted">Hôm nay là Chủ nhật — không tự chấm công.</span>';
+        } else if (key < auto.startDate) {
+          txt = '<span class="muted">Tự chấm công sẽ bắt đầu từ ngày ' + auto.startDate.slice(8, 10) + '/' + auto.startDate.slice(5, 7) + '/' + auto.startDate.slice(0, 4) + '.</span>';
+        } else if (!log) {
+          txt = '<span class="muted">Chưa ghi nhận giờ mở máy hôm nay.</span>';
+        } else {
+          var inM = aToMin(log.in);
+          var projected = autoCalcHours(inM, aToMin(c.stdEnd), true);
+          var stText = { open: "Dự kiến chốt " + formatHours(projected) + " lúc " + c.stdEnd + " nếu tắt máy trong khung giờ ra",
+                         written: "Đã chấm công tự động", pending: "Cần bạn xác nhận giờ làm (xem bên dưới)",
+                         dismissed: "Không chấm tự động hôm nay" }[log.status] || "";
+          txt = 'Hôm nay: mở máy <strong>' + log.in + '</strong> · hoạt động đến <strong>' + log.out + '</strong><br><span class="muted">' + stText + '</span>';
+        }
+        el.innerHTML = txt;
+
+        var pend = autoPendingList();
+        var sig = pend.map(function (k) { return k + auto.log[k].out; }).join("|");
+        if (sig === autoPendingSig) return;
+        autoPendingSig = sig;
+        var days = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
+        document.getElementById("autoPending").innerHTML = pend.map(function (k) {
+          var lg = auto.log[k];
+          var dt = new Date(parseInt(k.slice(0, 4), 10), parseInt(k.slice(5, 7), 10) - 1, parseInt(k.slice(8, 10), 10));
+          var sug = autoCalcHours(aToMin(lg.in), aToMin(lg.out), false);
+          return (
+            '<div class="auto-pending-item">' +
+              '<div><strong>' + days[dt.getDay()] + ' ' + k.slice(8, 10) + '/' + k.slice(5, 7) + '</strong> · mở máy ' + lg.in + ', hoạt động đến ' + lg.out + '<br><span class="muted">Nhập số giờ làm thực tế (đã trừ nghỉ trưa):</span></div>' +
+              '<div style="display:flex; gap:6px; align-items:center;">' +
+                '<input type="number" step="0.25" min="0" class="tbl-input" id="autoHrs-' + k + '" value="' + sug + '" />' +
+                '<button type="button" class="btn btn-soft-success btn-sm" data-auto-confirm="' + k + '">Xác nhận</button>' +
+                '<button type="button" class="btn btn-outline btn-sm" data-auto-skip="' + k + '">Không chấm</button>' +
+              '</div>' +
+            '</div>'
+          );
+        }).join("");
+      }
+
+      function autoFillSettings() {
+        var c = auto.cfg;
+        document.getElementById("autoEnabled").checked = !!c.enabled;
+        document.getElementById("autoStartFrom").value = c.startFrom;
+        document.getElementById("autoStartTo").value = c.startTo;
+        document.getElementById("autoStdStart").value = c.stdStart;
+        document.getElementById("autoEndFrom").value = c.endFrom;
+        document.getElementById("autoEndTo").value = c.endTo;
+        document.getElementById("autoStdEnd").value = c.stdEnd;
+        document.getElementById("autoLunch").value = c.lunch;
+        document.getElementById("autoStartDate").value = auto.startDate;
+      }
+
+      function initAutoAttendance() {
+        autoLoad();
+        if (!auto.startDate) { auto.startDate = aDateKey(new Date()); autoSave(); }
+        autoFillSettings();
+        var card = document.getElementById("autoAttCard");
+        card.addEventListener("change", function (e) {
+          var map = { autoStartFrom: "startFrom", autoStartTo: "startTo", autoStdStart: "stdStart",
+                      autoEndFrom: "endFrom", autoEndTo: "endTo", autoStdEnd: "stdEnd", autoLunch: "lunch" };
+          if (e.target.id === "autoEnabled") {
+            auto.cfg.enabled = e.target.checked;
+          } else if (e.target.id === "autoStartDate") {
+            if (!e.target.value) { autoFillSettings(); return; }
+            auto.startDate = e.target.value;
+          } else if (map[e.target.id]) {
+            var v = e.target.value;
+            if (!v && e.target.id !== "autoLunch") { autoFillSettings(); return; }
+            auto.cfg[map[e.target.id]] = e.target.id === "autoLunch" ? Math.max(0, toNumber(v)) : v;
+          } else {
+            return;
+          }
+          autoSave();
+          autoPendingSig = null;
+          autoTick();
+        });
+        card.addEventListener("click", function (e) {
+          var ok = e.target.closest("[data-auto-confirm]");
+          var skip = e.target.closest("[data-auto-skip]");
+          if (e.target.closest("[data-auto-bat]")) {
+            var url = location.href.split("#")[0];
+            var bat = "@echo off\r\nstart \"\" \"" + url + "\"\r\n";
+            var blob = new Blob([bat], { type: "application/octet-stream" });
+            var a = document.createElement("a");
+            a.href = URL.createObjectURL(blob);
+            a.download = "Mo-So-Luong-Khi-Bat-May.bat";
+            document.body.appendChild(a);
+            a.click();
+            setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+            showToast("Đã tải tệp. Chép vào thư mục shell:startup để app tự mở khi bật máy", "success");
+            return;
+          }
+          if (ok) {
+            var k = ok.getAttribute("data-auto-confirm");
+            var hrs = Math.max(0, toNumber(document.getElementById("autoHrs-" + k).value));
+            if (hrs > 0) {
+              var lg = auto.log[k];
+              autoWriteDay(k, hrs, "Tự động " + lg.in + "–" + lg.out + " (đã xác nhận)", true);
+              lg.status = "written";
+              saveToStorage();
+            } else {
+              auto.log[k].status = "dismissed";
+            }
+            autoSave(); autoPendingSig = null; renderAll(); autoRenderStatus();
+          } else if (skip) {
+            auto.log[skip.getAttribute("data-auto-skip")].status = "dismissed";
+            autoSave(); autoPendingSig = null; autoRenderStatus();
+          }
+        });
+        autoTick();
+        setInterval(autoTick, 30000);
+        document.addEventListener("visibilitychange", function () { if (!document.hidden) autoTick(); });
+        window.addEventListener("pagehide", function () { autoTick(); });
+      }
+
       function renderOverviewPage(sum) {
         var mObj = getMonthObj(state.activeMonth);
         document.getElementById("ovNet").textContent = formatVND(sum.D24);
@@ -4529,6 +4854,7 @@
         bindPayrollInputs();
         bindFirebaseInputs();
         renderAll();
+        initAutoAttendance();
         startFbLive();
       });
     })();
