@@ -352,6 +352,31 @@
       margin-top: 4px;
     }
 
+
+    /* ===== BẢNG THƯỞNG CUỐI NĂM (LƯƠNG THÁNG 13) ===== */
+    .left-stack { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+    .bonus-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+    .year-switcher { display: inline-flex; align-items: center; gap: 2px; border: 1px solid var(--border); background: var(--surface-alt); border-radius: 10px; padding: 2px; }
+    .year-switcher .yr-btn { width: 30px; height: 30px; border: none; background: transparent; color: var(--text); border-radius: 8px; font-size: 1.1rem; font-weight: 700; cursor: pointer; }
+    .year-switcher .yr-btn:hover { background: var(--primary-soft); }
+    .year-switcher input { width: 70px; border: none; background: transparent; color: var(--text); font-weight: 800; font-size: 0.95rem; text-align: center; -moz-appearance: textfield; }
+    .year-switcher input::-webkit-outer-spin-button, .year-switcher input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+    .bonus-profile { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin-bottom: 12px; }
+    .bonus-profile label { font-size: 0.72rem; font-weight: 700; color: var(--text-muted); display: flex; flex-direction: column; gap: 3px; }
+    .bonus-profile .tbl-input { width: 100%; text-align: left; }
+    .bonus-profile .bonus-readonly { padding: 7px 9px; border: 1px dashed var(--border); border-radius: 7px; font-size: 0.85rem; font-weight: 800; color: var(--text); background: var(--surface-alt); }
+    .payroll-table.bonus-table { min-width: 0; font-size: 0.78rem; }
+    .payroll-table.bonus-table td { padding: 7px 6px; }
+    .payroll-table.bonus-table th { padding: 8px 6px; font-size: 0.66rem; line-height: 1.25; }
+    .bonus-table .bonus-pill { margin-left: 0; margin-top: 3px; display: table; }
+    .payroll-table.bonus-table tr.bonus-muted td { opacity: 0.55; }
+    .bonus-table .dash { color: var(--text-light); }
+    .bonus-pill { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; font-size: 0.66rem; font-weight: 800; letter-spacing: 0.02em; vertical-align: middle; white-space: nowrap; }
+    .bonus-pill.end { background: var(--success-bg); color: var(--success); }
+    .bonus-pill.run { background: var(--warning-bg); color: var(--warning); }
+    body.dark-mode .bonus-pill.end { color: #4ade80; }
+    body.dark-mode .bonus-pill.run { color: #fbbf24; }
+
     .two-col {
       display: grid;
       grid-template-columns: 1.35fr 1fr;
@@ -1647,6 +1672,7 @@
             <label style="font-weight:700;">Ghi chú kỳ:
               <input type="text" id="inpNoteTag" class="tbl-input" style="width:128px; text-align:left; margin-left:4px;" />
             </label>
+            <button type="button" id="btnToggleEndMonth" class="btn btn-outline btn-sm" title="Đánh dấu tháng này đã hết tháng để tính vào thưởng cuối năm">Đánh dấu HẾT THÁNG</button>
             <label style="font-weight:700;">Hệ số thưởng:
               <input type="number" id="inpBonusCoef" step="0.0001" min="0" class="tbl-input sm tabular" style="margin-left:4px;" />
             </label>
@@ -1956,10 +1982,57 @@
       </div>
 
       <div class="two-col">
+        <div class="left-stack">
         <div class="card">
           <h2 class="section-title">Cơ cấu thu nhập &amp; Mốc KPI tháng</h2>
           <p id="ovKpiStatusText" class="section-desc">Tỷ trọng các khoản cấu thành nên Thực lĩnh</p>
           <div id="ovBreakdownBars" class="bar-stack"></div>
+        </div>
+
+        <div class="card" id="bonusCard">
+          <div class="bonus-head">
+            <div>
+              <h2 class="section-title">Bảng thanh toán lương tháng 13</h2>
+              <p class="section-desc">Chỉ cộng các tháng có <strong>Ghi chú kỳ = “HẾT THÁNG”</strong> (đặt ở trang Bảng lương chi tiết). Tháng đang chấm công sẽ hiện ra để theo dõi.</p>
+            </div>
+            <div style="display:flex; align-items:center; gap:6px;">
+              <div class="year-switcher">
+                <button type="button" id="btnPrevYear" class="yr-btn" title="Năm trước">&#8249;</button>
+                <input type="number" id="inpBonusYear" min="2000" max="2100" step="1" aria-label="Chọn năm" />
+                <button type="button" id="btnNextYear" class="yr-btn" title="Năm sau">&#8250;</button>
+              </div>
+              <button type="button" id="btnThisYear" class="btn btn-outline btn-sm">Năm này</button>
+            </div>
+          </div>
+
+          <div class="bonus-profile">
+            <label>Họ và tên<input type="text" id="inpBonusName" class="tbl-input" autocomplete="off" /></label>
+            <label>Bộ phận<input type="text" id="inpBonusDept" class="tbl-input" autocomplete="off" /></label>
+            <label>Ngày vào<input type="date" id="inpBonusJoin" class="tbl-input" /></label>
+            <label>Số tháng làm việc<div id="lblBonusMonths" class="bonus-readonly tabular">0 tháng</div></label>
+          </div>
+
+          <label class="switch-wrap" style="margin-bottom:10px;">
+            <input type="checkbox" id="chkBonusRunning" style="width:16px; height:16px; accent-color:var(--primary);" />
+            <span>Tính tạm cả tháng đang chạy (chưa đánh dấu HẾT THÁNG)</span>
+          </label>
+
+          <div class="table-scroll">
+            <table class="payroll-table bonus-table">
+              <thead>
+                <tr>
+                  <th>NỘI DUNG</th>
+                  <th class="center" title="Xếp loại KPI">KPI</th>
+                  <th class="right" title="Lương thực nhận theo tháng">THỰC NHẬN</th>
+                  <th class="right" title="Lương thời gian + thưởng KPI">LƯƠNG TG + KPI</th>
+                  <th class="right" title="Lương sản phẩm">LƯƠNG SP</th>
+                  <th class="right" title="Thưởng">THƯỞNG</th>
+                </tr>
+              </thead>
+              <tbody id="bonusBody"></tbody>
+            </table>
+          </div>
+        </div>
         </div>
 
         <div class="card">
@@ -2436,8 +2509,19 @@
           accentColor: "#0d6efd",
           darkMode: false
         },
+        bonusYear: 0,
+        bonusProfile: { name: "Trần Văn Hoàng", dept: "Kỹ Thuật", joinDate: "2022-04-12", includeRunning: false },
         months: {}
       };
+
+      function applyBonusProfile(p) {
+        if (!p || typeof p !== "object") return;
+        var b = state.bonusProfile;
+        if (typeof p.name === "string") b.name = p.name;
+        if (typeof p.dept === "string") b.dept = p.dept;
+        if (typeof p.joinDate === "string") b.joinDate = p.joinDate;
+        b.includeRunning = !!p.includeRunning;
+      }
 
       var cloudAutoTimer = null;
 
@@ -2454,6 +2538,7 @@
                 state.theme.accentColor = parsed.theme.accentColor || "#0d6efd";
                 state.theme.darkMode = !!parsed.theme.darkMode;
               }
+              applyBonusProfile(parsed.bonusProfile);
               if (parsed.cloud && typeof parsed.cloud === "object") {
                 state.cloud.webAppUrl = parsed.cloud.webAppUrl || "";
                 state.cloud.roomKey = parsed.cloud.roomKey || "hoang_algo_luong";
@@ -2493,6 +2578,7 @@
             theme: state.theme,
             cloud: state.cloud,
             firebase: state.firebase,
+            bonusProfile: state.bonusProfile,
             months: state.months
           }));
         } catch (err) {
@@ -2659,6 +2745,7 @@
           activeMonth: state.activeMonth,
           lockPin: state.lockPin,
           theme: state.theme,
+          bonusProfile: state.bonusProfile,
           months: state.months
         };
       }
@@ -2757,6 +2844,7 @@
           state.theme.accentColor = remote.theme.accentColor || state.theme.accentColor;
           state.theme.darkMode = !!remote.theme.darkMode;
         }
+        applyBonusProfile(remote.bonusProfile);
         state.activeMonth = keepMonth;
         if (!state.months[state.activeMonth]) {
           state.months[state.activeMonth] = createEmptyMonthData(state.activeMonth);
@@ -3413,6 +3501,11 @@
         var manual = !!mObj.manualHoursMode;
         document.getElementById("chkManualHours").checked = manual;
         document.getElementById("inpNoteTag").value = mObj.noteTag || "";
+        var btnEnd = document.getElementById("btnToggleEndMonth");
+        var endNow = isEndMonthTag(mObj.noteTag);
+        btnEnd.textContent = endNow ? "✓ Đã HẾT THÁNG (bấm để bỏ)" : "Đánh dấu HẾT THÁNG";
+        btnEnd.classList.toggle("btn-soft-success", endNow);
+        btnEnd.classList.toggle("btn-outline", !endNow);
         document.getElementById("inpBonusCoef").value = mObj.bonusCoef;
 
         var inpWorkHours = document.getElementById("inpWorkHours");
@@ -3471,6 +3564,201 @@
         document.getElementById("lblTotalActualHours").textContent = formatHours(sum.calActualTotalHours);
       }
 
+      /* =====================================================================
+         BẢNG THANH TOÁN LƯƠNG THÁNG 13 (THƯỞNG CUỐI NĂM) — THEO NĂM
+         Công thức (theo file Excel mẫu):
+           Lương thời gian + thưởng KPI = Lương sau hệ số & tăng ca + Thưởng KPI của tháng
+           Lương sản phẩm = Lương thời gian + thưởng KPI / 1,13
+           Thưởng tháng   = Lương sản phẩm x 10% x hệ số xếp loại KPI (A 100%, B 80%, C 60%)
+           II  Xét thưởng        = Tổng thưởng các tháng
+           III Thâm niên 0,5%    = 0,5% x Tổng lương sản phẩm
+           IV  Thâm niên theo năm = số năm làm việc tròn x 100.000
+           V   Tổng thưởng       = II + III + IV
+         Chỉ cộng các tháng có Ghi chú kỳ = "HẾT THÁNG".
+         ===================================================================== */
+      var BONUS_CFG = {
+        divisor: 1.13,
+        rate: 0.10,
+        seniorityPct: 0.005,
+        yearStep: 100000,
+        gradeMult: { A: 1, B: 0.8, C: 0.6 }
+      };
+
+      function normTag(str) {
+        return String(str || "")
+          .replace(/đ/g, "d").replace(/Đ/g, "D")
+          .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+          .toUpperCase().replace(/\s+/g, " ").trim();
+      }
+
+      function isEndMonthTag(tag) {
+        return normTag(tag) === "HET THANG";
+      }
+
+      function getBonusYear() {
+        if (!state.bonusYear) {
+          state.bonusYear = parseInt(String(state.activeMonth).split("-")[0], 10) || new Date().getFullYear();
+        }
+        return state.bonusYear;
+      }
+
+      function computeYearBonus(year) {
+        var P = state.bonusProfile;
+        var rows = [];
+        var sumSP = 0;
+        var sumBonus = 0;
+
+        for (var m = 1; m <= 12; m++) {
+          var ym = year + "-" + String(m).padStart(2, "0");
+          var row = { m: m, ym: ym, status: "none", counted: false };
+          var mObj = state.months[ym];
+
+          if (mObj) {
+            var s = computeMonthSummary(ym);
+            var isEnd = isEndMonthTag(mObj.noteTag);
+            var isRun = !isEnd && (s.workedDaysCount > 0 || (!!mObj.manualHoursMode && s.C5 > 0));
+            if (isEnd || isRun) {
+              var tg = Math.round(s.C4 + s.D17);
+              var sp = Math.round(tg / BONUS_CFG.divisor);
+              var grade = mObj.kpiGrade || "A";
+              var mult = BONUS_CFG.gradeMult[grade] || 0;
+              var bonusRaw = sp * BONUS_CFG.rate * mult;
+              row.status = isEnd ? "end" : "run";
+              row.grade = grade;
+              row.net = s.D24;
+              row.tg = tg;
+              row.sp = sp;
+              row.bonus = Math.round(bonusRaw);
+              row.counted = isEnd || !!P.includeRunning;
+              if (row.counted) {
+                sumSP += sp;
+                sumBonus += bonusRaw;
+              }
+            }
+          }
+          rows.push(row);
+        }
+
+        var jp = String(P.joinDate || "").split("-");
+        var jy = parseInt(jp[0], 10);
+        var jm = parseInt(jp[1], 10);
+        var workMonths = (jy && jm) ? Math.max(0, (year - jy) * 12 + (12 - jm)) : 0;
+
+        var II = Math.round(sumBonus);
+        var III = Math.round(sumSP * BONUS_CFG.seniorityPct);
+        var IV = Math.floor(workMonths / 12) * BONUS_CFG.yearStep;
+
+        return {
+          rows: rows,
+          sumSP: sumSP,
+          workMonths: workMonths,
+          II: II,
+          III: III,
+          IV: IV,
+          V: II + III + IV
+        };
+      }
+
+      function fmtNum(n) {
+        return Math.round(toNumber(n)).toLocaleString("vi-VN");
+      }
+
+      function renderBonusCard() {
+        var year = getBonusYear();
+        var P = state.bonusProfile;
+        var active = document.activeElement;
+
+        var fields = [
+          ["inpBonusYear", year],
+          ["inpBonusName", P.name],
+          ["inpBonusDept", P.dept],
+          ["inpBonusJoin", P.joinDate]
+        ];
+        fields.forEach(function (f) {
+          var el = document.getElementById(f[0]);
+          if (el && el !== active) el.value = f[1];
+        });
+        document.getElementById("chkBonusRunning").checked = !!P.includeRunning;
+
+        var r = computeYearBonus(year);
+        document.getElementById("lblBonusMonths").textContent = r.workMonths + " tháng";
+
+        var html = r.rows.map(function (row) {
+          var dash = '<span class="dash">—</span>';
+          var pill = "";
+          if (row.status === "end") {
+            pill = '<span class="bonus-pill end">HẾT THÁNG</span>';
+          } else if (row.status === "run") {
+            pill = '<span class="bonus-pill run">ĐANG CHẠY · ' + (row.counted ? "TẠM TÍNH" : "CHƯA TÍNH") + '</span>';
+          }
+          var has = row.status !== "none";
+          var muted = has && !row.counted;
+          return (
+            '<tr' + (muted ? ' class="bonus-muted"' : '') + '>' +
+              '<td><strong>THÁNG ' + row.m + '</strong>' + pill + '</td>' +
+              '<td class="center">' + (has ? escapeHtml(row.grade) : dash) + '</td>' +
+              '<td class="right tabular">' + (has ? fmtNum(row.net) : dash) + '</td>' +
+              '<td class="right tabular">' + (has ? fmtNum(row.tg) : dash) + '</td>' +
+              '<td class="right tabular">' + (has ? fmtNum(row.sp) : dash) + '</td>' +
+              '<td class="right tabular">' + (has ? fmtNum(row.bonus) : dash) + '</td>' +
+            '</tr>'
+          );
+        }).join("");
+
+        var yearsFull = Math.floor(r.workMonths / 12);
+        html +=
+          '<tr class="row-group-blue">' +
+            '<td colspan="4">I. TỔNG HỢP THEO THÁNG — TỔNG ( I )</td>' +
+            '<td class="right tabular">' + fmtNum(r.sumSP) + '</td>' +
+            '<td class="right tabular">' + fmtNum(r.II) + '</td>' +
+          '</tr>' +
+          '<tr><td colspan="5"><strong>II. XÉT THƯỞNG</strong></td><td class="right tabular">' + fmtNum(r.II) + '</td></tr>' +
+          '<tr><td colspan="5"><strong>III. THÂM NIÊN ' + String(BONUS_CFG.seniorityPct * 100).replace(".", ",") + '%</strong></td><td class="right tabular">' + fmtNum(r.III) + '</td></tr>' +
+          '<tr><td colspan="5"><strong>IV. THÂM NIÊN THEO NĂM</strong><span class="sub-hint">' + r.workMonths + ' tháng = ' + yearsFull + ' năm × ' + fmtNum(BONUS_CFG.yearStep) + '</span></td><td class="right tabular">' + fmtNum(r.IV) + '</td></tr>' +
+          '<tr class="row-group-green">' +
+            '<td colspan="5">V. TỔNG THƯỞNG ( II + III + IV ) — NĂM ' + year + '</td>' +
+            '<td class="right tabular">' + fmtNum(r.V) + '</td>' +
+          '</tr>';
+
+        document.getElementById("bonusBody").innerHTML = html;
+      }
+
+      function setBonusYear(y) {
+        y = parseInt(y, 10);
+        if (!y || y < 2000 || y > 2100) return;
+        state.bonusYear = y;
+        renderBonusCard();
+      }
+
+      function onBonusProfileChange() {
+        var P = state.bonusProfile;
+        P.name = document.getElementById("inpBonusName").value;
+        P.dept = document.getElementById("inpBonusDept").value;
+        P.joinDate = document.getElementById("inpBonusJoin").value;
+        P.includeRunning = document.getElementById("chkBonusRunning").checked;
+        saveToStorage();
+        renderBonusCard();
+      }
+
+      document.getElementById("btnPrevYear").addEventListener("click", function () { setBonusYear(getBonusYear() - 1); });
+      document.getElementById("btnNextYear").addEventListener("click", function () { setBonusYear(getBonusYear() + 1); });
+      document.getElementById("btnThisYear").addEventListener("click", function () { setBonusYear(new Date().getFullYear()); });
+      document.getElementById("inpBonusYear").addEventListener("change", function (e) { setBonusYear(e.target.value); });
+      ["inpBonusName", "inpBonusDept", "inpBonusJoin", "chkBonusRunning"].forEach(function (id) {
+        document.getElementById(id).addEventListener("change", onBonusProfileChange);
+      });
+
+      document.getElementById("btnToggleEndMonth").addEventListener("click", function () {
+        var inp = document.getElementById("inpNoteTag");
+        var mObj = getMonthObj(state.activeMonth);
+        if (isEndMonthTag(mObj.noteTag)) {
+          inp.value = (/-(12|01)$/.test(state.activeMonth)) ? "THÁNG TẾT" : "THÁNG THƯỜNG";
+        } else {
+          inp.value = "HẾT THÁNG";
+        }
+        handlePayrollFieldChange({ target: inp });
+      });
+
       function renderOverviewPage(sum) {
         var mObj = getMonthObj(state.activeMonth);
         document.getElementById("ovNet").textContent = formatVND(sum.D24);
@@ -3526,6 +3814,8 @@
             '</button>'
           );
         }).join("");
+
+        renderBonusCard();
       }
 
       function renderDataPage() {
@@ -3582,6 +3872,7 @@
       function switchMonth(ym) {
         if (!ym) return;
         state.activeMonth = ym;
+        state.bonusYear = parseInt(String(ym).split("-")[0], 10) || state.bonusYear;
         state.editingDateKey = null;
         if (!state.months[state.activeMonth]) {
           state.months[state.activeMonth] = createEmptyMonthData(state.activeMonth);
@@ -4061,6 +4352,7 @@
           lockPin: state.lockPin,
           theme: state.theme,
           firebase: state.firebase,
+          bonusProfile: state.bonusProfile,
           months: state.months
         };
       }
@@ -4079,6 +4371,7 @@
           state.theme.accentColor = parsed.theme.accentColor || state.theme.accentColor;
           state.theme.darkMode = !!parsed.theme.darkMode;
         }
+        applyBonusProfile(parsed.bonusProfile);
         if (parsed.firebase && typeof parsed.firebase === "object") {
           state.firebase.dbUrl = parsed.firebase.dbUrl || state.firebase.dbUrl;
           state.firebase.apiKey = parsed.firebase.apiKey || state.firebase.apiKey;
