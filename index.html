@@ -1331,6 +1331,126 @@
         margin-bottom: 20px;
       }
     }
+
+    /* ===== LỊCH PHONG CÁCH PASTEL: tím lavender - xanh mint, bo góc tròn ===== */
+    .cal-grid { gap: 8px; }
+    .cal-empty { height: 76px; border-radius: 20px; border: 1.5px dashed rgba(167,139,250,.35); background: rgba(237,228,251,.35); opacity: 1; }
+    .cal-cell {
+      height: 76px; border-radius: 20px; padding: 8px 10px;
+      border: 1.5px solid rgba(255,255,255,.95);
+      background:
+        radial-gradient(circle at 88% 86%, rgba(255,255,255,.95) 0 4px, transparent 5px),
+        linear-gradient(135deg, #ece3fb 0%, #f7eef7 52%, #e0f6e7 100%);
+      box-shadow: 0 6px 14px rgba(139,118,184,.14), inset 0 1px 0 rgba(255,255,255,.9);
+    }
+    .cal-cell:hover { border-color: #fff; transform: translateY(-2px); box-shadow: 0 10px 20px rgba(139,118,184,.24), inset 0 1px 0 #fff; }
+    .cal-day-num { font-size: 1.08rem; font-weight: 800; color: #7b6a9e; letter-spacing: .2px; }
+    .cal-day-num.sun { color: #d9638f; }
+    .cal-empty-lbl { color: #b3a6cc; font-weight: 600; }
+    .cal-hours { color: #5b4a86; }
+    .dot { background: #cdbff0; }
+    .dot.green-active { background: #5fd6a0; box-shadow: 0 0 0 3px rgba(95,214,160,.28); }
+    .dot.pink { background: #f08ab0; }
+    .dot.amber { background: #f6b66b; }
+    .dot.purple { background: #9b8cf0; }
+
+    .cal-cell.worked-weekday {
+      border: 2px solid #8fe0b8;
+      background:
+        radial-gradient(circle at 88% 86%, rgba(255,255,255,.95) 0 4px, transparent 5px),
+        linear-gradient(135deg, #e4f9ee 0%, #d3f3e3 55%, #c4ecd9 100%);
+      box-shadow: 0 6px 16px rgba(95,214,160,.28);
+    }
+    .cal-cell.worked-weekday .cal-day-num { color: #2f8f67; }
+    .cal-cell.worked-weekday .cal-hours { color: #2f8f67; }
+    .cal-cell.worked-sunday {
+      border: 2px solid #f5aac6;
+      background:
+        radial-gradient(circle at 88% 86%, rgba(255,255,255,.95) 0 4px, transparent 5px),
+        linear-gradient(135deg, #fde9f1 0%, #f9d9e8 60%, #f3cfe6 100%);
+      box-shadow: 0 6px 16px rgba(240,138,176,.26);
+    }
+    .cal-cell.worked-sunday .cal-hours { color: #b8527a; }
+    .cal-cell.worked-holiday {
+      border: 2px solid #f7c98c;
+      background:
+        radial-gradient(circle at 88% 86%, rgba(255,255,255,.95) 0 4px, transparent 5px),
+        linear-gradient(135deg, #fff2de 0%, #fde6c4 100%);
+      box-shadow: 0 6px 16px rgba(246,182,107,.28);
+    }
+    .cal-cell.worked-night {
+      border: 2px solid #b4a8f5;
+      background:
+        radial-gradient(circle at 88% 86%, rgba(255,255,255,.95) 0 4px, transparent 5px),
+        linear-gradient(135deg, #e6e0fd 0%, #d6cdfa 100%);
+      box-shadow: 0 6px 16px rgba(155,140,240,.28);
+    }
+    .cal-cell.is-pubhol:not(.worked-weekday):not(.worked-sunday):not(.worked-night):not(.worked-holiday) {
+      border: 2px dashed #f4a3b8;
+      background:
+        radial-gradient(circle at 88% 86%, rgba(255,255,255,.95) 0 4px, transparent 5px),
+        linear-gradient(135deg, #ffeef2 0%, #fde0ea 100%);
+    }
+    .cal-pubhol-tag { background: linear-gradient(135deg, #f59ab5, #e879a6); }
+    .cal-cell.is-editing { outline: 3px solid #b4a8f5; outline-offset: 2px; }
+
+    body.dark-mode .cal-cell { background: linear-gradient(135deg, #2b2547 0%, #2c2a4d 55%, #1f3a38 100%); border-color: rgba(255,255,255,.08); box-shadow: none; }
+    body.dark-mode .cal-day-num { color: #cdbff0; }
+    body.dark-mode .cal-empty { background: rgba(167,139,250,.08); }
+    body.dark-mode .cal-cell.worked-weekday { background: linear-gradient(135deg, #1f4a3d, #1b3f37); }
+    body.dark-mode .cal-cell.worked-sunday { background: linear-gradient(135deg, #4a2a3d, #3d2433); }
+    body.dark-mode .cal-cell.worked-night { background: linear-gradient(135deg, #34306a, #2b2759); }
+    body.dark-mode .cal-cell.worked-holiday { background: linear-gradient(135deg, #4a3a20, #3d311d); }
+    body.dark-mode .cal-cell.worked-weekday .cal-day-num, body.dark-mode .cal-cell.worked-weekday .cal-hours { color: #7ee2b2; }
+
+    /* ===== Ô NGÀY GIỐNG THẺ MẪU: số to giữa, đường kẻ chấm sáng, chữ THÁNG ===== */
+    .cal-grid { gap: 10px; }
+    .cal-empty { height: 112px; border-radius: 24px; }
+    .cal-cell {
+      height: 112px; border-radius: 24px; padding: 6px 6px 8px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+      text-align: center; overflow: hidden;
+    }
+    .cal-top { position: absolute; top: 8px; right: 10px; width: auto; }
+    .cal-spark { position: absolute; top: 7px; left: 9px; font-size: .95rem; color: #fff; text-shadow: 0 0 6px #c9b8f5, 0 0 2px #b9a6ee; pointer-events: none; }
+    .cal-dotgrid {
+      position: absolute; top: 9px; right: 24px; width: 26px; height: 14px; pointer-events: none; opacity: .75;
+      background-image: radial-gradient(circle, #fff 1.3px, transparent 1.6px);
+      background-size: 6px 6px;
+    }
+    .cal-day-num {
+      font-size: clamp(1.45rem, 3.2vw, 2.2rem); line-height: 1; font-weight: 800; margin-top: 8px;
+      color: #8a72ad; text-shadow: 0 2px 10px rgba(255,255,255,.9), 0 0 14px rgba(203,184,245,.55);
+    }
+    .cal-day-num.sun { color: #d9638f; }
+    .cal-line {
+      position: relative; display: block; width: 62%; height: 1.5px; margin: 6px 0 4px;
+      background: linear-gradient(90deg, transparent, #fff 20%, #fff 80%, transparent);
+      box-shadow: 0 0 4px rgba(190,170,240,.45);
+    }
+    .cal-line::after {
+      content: ""; position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; transform: translate(-50%,-50%);
+      border-radius: 50%; background: #fff; box-shadow: 0 0 6px 2px rgba(190,230,210,.9);
+    }
+    .cal-bottom { justify-content: center; gap: 4px; width: 100%; }
+    .cal-empty-lbl { font-size: clamp(.5rem, 1.1vw, .66rem); letter-spacing: .22em; font-weight: 700; color: #a898c9; text-transform: uppercase; padding-left: .22em; }
+    .cal-hours { font-size: clamp(.7rem, 1.3vw, .88rem); font-weight: 800; letter-spacing: .02em; }
+    .cal-pubhol-tag { right: auto; left: 50%; bottom: auto; top: 6px; transform: translateX(-50%); font-size: .58rem; padding: 1px 7px; }
+    .cal-cell.worked-weekday .cal-empty-lbl { color: #4fae86; }
+    .cal-empty-lbl { white-space: nowrap; letter-spacing: .14em; padding-left: .14em; font-size: clamp(.48rem, 1vw, .62rem); }
+    .cal-cell.is-pubhol .cal-dotgrid { display: none; }
+    .cal-cell.is-pubhol .cal-spark { display: none; }
+    .cal-pubhol-tag { z-index: 2; }
+    @media (max-width: 640px) {
+      .cal-empty-lbl { letter-spacing: .08em; padding-left: .08em; font-size: .46rem; }
+      .cal-grid { gap: 5px; }
+      .cal-cell, .cal-empty { height: 86px; border-radius: 16px; }
+      .cal-spark { font-size: .7rem; top: 5px; left: 6px; }
+      .cal-dotgrid { display: none; }
+      .cal-top { top: 6px; right: 7px; }
+      .cal-day-num { font-size: 1.25rem; margin-top: 6px; }
+      .cal-line { margin: 4px 0 3px; }
+    }
   </style>
 </head>
 <body>
@@ -3165,15 +3285,18 @@
           var bottomHtml = item.worked
             ? '<span class="cal-hours tabular">' + formatHours(item.hours) + '</span>' +
               (item.otWeekPart > 0 ? '<span class="cal-ot-pill tabular">+' + formatHours(item.otWeekPart) + '</span>' : "")
-            : '<span class="cal-empty-lbl">Trống</span>';
+            : '<span class="cal-empty-lbl">THÁNG ' + parseInt(item.mm, 10) + '</span>';
 
           var holTag = item.pubHoliday ? '<span class="cal-pubhol-tag">Lễ</span>' : "";
           gridHtml.push(
             '<button type="button" class="' + cellCls + '" data-toggle-day="' + item.dateKey + '"' + (item.pubHoliday ? ' title="' + escapeHtml(item.pubHoliday) + '"' : '') + '>' + holTag +
+              '<span class="cal-spark">&#10022;</span>' +
+              '<span class="cal-dotgrid"></span>' +
               '<div class="cal-top">' +
-                '<span class="cal-day-num tabular' + (item.isSunday ? ' sun' : '') + '">' + item.day + '</span>' +
                 '<span class="cal-dots">' + otDotHtml + '<span class="' + dotCls + '"></span></span>' +
               '</div>' +
+              '<span class="cal-day-num tabular' + (item.isSunday ? ' sun' : '') + '">' + item.day + '</span>' +
+              '<span class="cal-line"></span>' +
               '<div class="cal-bottom">' + bottomHtml + '</div>' +
             '</button>'
           );
