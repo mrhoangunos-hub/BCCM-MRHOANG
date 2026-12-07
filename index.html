@@ -1570,8 +1570,21 @@
             <label>Giờ ra chuẩn<input type="time" id="autoStdEnd" class="tbl-input" /></label>
             <label>Nghỉ trưa (giờ)<input type="number" id="autoLunch" class="tbl-input" step="0.25" min="0" /></label>
             <label>Bắt đầu tự chấm từ ngày<input type="date" id="autoStartDate" class="tbl-input" /></label>
+            <label>Ngắt công nếu máy tắt (phút)<input type="number" id="autoGapMax" class="tbl-input" step="15" min="30" max="480" title="Nếu máy tắt/reset lâu hơn mức này thì chốt giờ thực tế và coi là nghỉ ngày" /></label>
+            <label style="flex-direction:row; align-items:center; gap:8px; grid-column:1/-1;">
+              <input type="checkbox" id="autoAssumeStd" style="width:16px;height:16px;accent-color:var(--primary);" />
+              <span>Lần đầu mở app trong ngày → lấy giờ vào chuẩn (7:30), không lấy giờ mở app</span>
+            </label>
           </div>
-          <p class="section-desc" style="margin-top:10px;">Mở máy trong khung giờ vào và tắt trong khung giờ ra thì tính đủ ngày (7:30–18:00 trừ nghỉ trưa = 9,5h). Vào muộn hơn thì trừ theo giờ thực tế. Ngoài khung giờ ra (tăng ca, về sớm) thì app hỏi bạn nhập giờ thực tế. Ngày đã tự nhập hoặc đã tắt công sẽ không bị ghi đè. Các ngày trước ngày bắt đầu và mọi Chủ nhật không bao giờ được tự chấm.</p>
+          <p class="section-desc" style="margin-top:10px;">
+            <strong>Khuyến nghị:</strong> cài <em>Windows Tracker</em> (thư mục <code>windows-helper</code>) → chạy file <strong>Cai-Dat-Tu-Chay.bat</strong> một lần.
+            Tracker chạy ẩn khi bật máy, tính giờ theo máy bật/tắt — <strong>tắt trình duyệt vẫn được đếm</strong>.
+            App sẽ tự lấy giờ từ Tracker (cổng 17865). Nếu chưa cài Tracker: lần đầu mở app trong ngày lấy 7:30; cần để tab chạy nền.
+            Máy tắt/reset &gt; số phút ngắt công (mặc định 2h) = chốt giờ thực tế đến lúc tắt.
+          </p>
+          <div style="margin-top:10px; display:flex; flex-wrap:wrap; gap:8px;">
+            <button type="button" class="btn btn-soft-primary btn-sm" id="btnForceStdStart">Đặt giờ vào hôm nay = 7:30</button>
+          </div>
         </details>
         <details class="auto-settings">
           <summary>Tự mở app khi bật máy tính</summary>
@@ -3823,12 +3836,86 @@
         cfg: {
           enabled: !/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent),
           startFrom: "07:25", startTo: "07:35", stdStart: "07:30",
-          endFrom: "18:00", endTo: "18:15", stdEnd: "18:00", lunch: 1
+          endFrom: "18:00", endTo: "18:15", stdEnd: "18:00", lunch: 1,
+          // Nếu máy tắt / reset và chưa mở lại sau khoảng này (phút) → coi là ngắt công, chốt giờ thực tế đến lúc tắt
+          gapMaxMin: 120,
+          // Lần đầu mở app trong ngày: luôn lấy giờ vào chuẩn (7:30) thay vì giờ mở app thực tế
+          assumeStdStart: true,
+          // Dùng helper Windows chạy nền (http://127.0.0.1:17865) — tính giờ theo máy bật/tắt
+          useWinTracker: true
         },
         startDate: "",
         log: {}
       };
       var autoPendingSig = null;
+      var winTracker = { online: false, last: null, lastPoll: 0 };
+
+      function pollWinTracker(cb) {
+        if (!auto.cfg.useWinTracker || !auto.cfg.enabled) {
+          winTracker.online = false;
+          if (cb) cb(null);
+          return;
+        }
+        var now = Date.now();
+        if (now - winTracker.lastPoll < 8000 && winTracker.last) {
+          if (cb) cb(winTracker.last);
+          return;
+        }
+        winTracker.lastPoll = now;
+        var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+        var timer = setTimeout(function () { if (ctrl) try { ctrl.abort(); } catch (e) {} }, 1500);
+        fetch("http://127.0.0.1:17865/status", {
+          method: "GET",
+          cache: "no-store",
+          signal: ctrl ? ctrl.signal : undefined
+        }).then(function (r) { return r.json(); }).then(function (j) {
+          clearTimeout(timer);
+          if (j && j.ok) {
+            winTracker.online = true;
+            winTracker.last = j;
+            if (cb) cb(j);
+          } else {
+            winTracker.online = false;
+            if (cb) cb(null);
+          }
+        }).catch(function () {
+          clearTimeout(timer);
+          winTracker.online = false;
+          if (cb) cb(null);
+        });
+      }
+
+      // Đồng bộ log trong ngày từ Windows Tracker (máy bật = đang tính)
+      function applyWinTrackerToLog(j) {
+        if (!j || !j.date) return false;
+        var key = j.date;
+        var today = aDateKey(new Date());
+        if (key !== today) return false;
+        var log = auto.log[key];
+        var changed = false;
+        if (!log) {
+          auto.log[key] = {
+            in: j.in || auto.cfg.stdStart,
+            out: j.out || aToStr(new Date().getHours() * 60 + new Date().getMinutes()),
+            status: j.status === "written" ? "written" : "open",
+            assumedStart: !!j.assumedStart,
+            interrupted: !!j.interrupted,
+            fromTracker: true
+          };
+          changed = true;
+        } else {
+          if (j.in && log.in !== j.in) { log.in = j.in; changed = true; }
+          if (j.out && aToMin(j.out) >= aToMin(log.out || "00:00")) { log.out = j.out; changed = true; }
+          if (j.assumedStart) log.assumedStart = true;
+          log.fromTracker = true;
+          if (j.status === "written" && log.status === "open") {
+            log.status = "written";
+            log.interrupted = !!j.interrupted;
+            changed = true;
+          }
+        }
+        return changed;
+      }
 
       function autoLoad() {
         try {
@@ -3867,6 +3954,16 @@
         return Math.max(0, Math.round(span / 60 * 100) / 100);
       }
 
+      // Định dạng giờ thập phân thành "Xh YYp" (vd 4.33 → 4h 20p)
+      function autoFormatDuration(hoursDec) {
+        var totalMin = Math.max(0, Math.round(toNumber(hoursDec) * 60));
+        var h = Math.floor(totalMin / 60);
+        var m = totalMin % 60;
+        if (h <= 0) return m + "p";
+        if (m <= 0) return h + "h";
+        return h + "h " + String(m).padStart(2, "0") + "p";
+      }
+
       function autoWriteDay(key, hours, label, confirmed) {
         var ym = key.slice(0, 7);
         var mObj = getMonthObj(ym);
@@ -3880,6 +3977,38 @@
           auto: !confirmed
         };
         mObj.manualHoursMode = false;
+      }
+
+      // Đưa giờ live (đang chạy) ngay vào ô lịch ngày hôm nay — ghi đè bản auto/chuẩn 9.5h
+      function autoSyncLiveToCalendar(key, log, nowMin) {
+        if (!log || log.status !== "open") return false;
+        if (autoIsSunday(key) || key < auto.startDate) return false;
+        var mObj = getMonthObj(key.slice(0, 7));
+        mObj.days = mObj.days || {};
+        var entry = mObj.days[key];
+        // Không đè nếu user đã sửa thủ công (auto === false / không có flag auto)
+        if (entry && entry.worked && entry.auto === false) return false;
+        var liveH = autoCalcHours(aToMin(log.in), nowMin, false);
+        if (winTracker.online && winTracker.last && typeof winTracker.last.liveHours === "number") {
+          liveH = winTracker.last.liveHours;
+        }
+        if (liveH < 0.05) return false;
+        var note = "Đang làm " + log.in + "→bây giờ";
+        var prev = entry && entry.worked ? Number(entry.hours) : -1;
+        // Ghi khi đổi ≥ ~3 phút, hoặc lần đầu chuyển từ bản chuẩn/cũ sang live
+        var alreadyLive = entry && entry.live && entry.auto;
+        if (Math.abs(prev - liveH) < 0.05 && alreadyLive) return false;
+        mObj.days[key] = {
+          worked: true,
+          hours: liveH,
+          isNight: false,
+          isHoliday: false,
+          note: note,
+          auto: true,
+          live: true
+        };
+        mObj.manualHoursMode = false;
+        return true;
       }
 
       // Trả về true nếu dữ liệu tháng bị thay đổi
@@ -3927,19 +4056,65 @@
         return false;
       }
 
-      function autoTick() {
+      function autoTickCore(fromTracker) {
         if (!auto.cfg.enabled) { autoRenderStatus(); return; }
         var now = new Date();
         var nowMin = now.getHours() * 60 + now.getMinutes();
         var key = aDateKey(now);
         var log = auto.log[key];
-        if (!log) {
+        var gapMax = Math.max(30, toNumber(auto.cfg.gapMaxMin) || 120);
+        var changed = !!fromTracker;
+
+        if (fromTracker) {
+          // Đã đồng bộ từ Windows Tracker — không cần heartbeat trình duyệt
+        } else if (!log) {
           if (nowMin < 300 || autoIsSunday(key) || key < auto.startDate) { autoRenderStatus(); return; }
-          log = auto.log[key] = { in: aToStr(nowMin), out: aToStr(nowMin), status: "open" };
-        } else if (aToMin(log.out) <= nowMin) {
-          log.out = aToStr(nowMin);
+          // Mặc định: giờ vào = 7:30 (stdStart) nếu bật assumeStdStart và đã qua giờ vào chuẩn
+          var startMin = aToMin(auto.cfg.stdStart);
+          var useIn = (auto.cfg.assumeStdStart !== false && nowMin >= startMin)
+            ? aToStr(startMin)
+            : aToStr(nowMin);
+          log = auto.log[key] = { in: useIn, out: aToStr(nowMin), status: "open", assumedStart: useIn !== aToStr(nowMin) };
+        } else if (log.status === "open") {
+          var lastOut = aToMin(log.out);
+          var gap = nowMin - lastOut;
+          // Máy tắt / reset quá lâu (> gapMax phút) → ngắt công, chốt giờ thực tế đến lúc tắt máy
+          if (gap > gapMax) {
+            var hCut = autoCalcHours(aToMin(log.in), lastOut, false);
+            if (hCut >= 0.5) {
+              autoWriteDay(key, hCut, "Tự động " + log.in + "–" + log.out + " (ngắt công, máy tắt >" + Math.round(gapMax / 60) + "h)");
+              log.status = "written";
+              log.interrupted = true;
+              changed = true;
+              showToast("Phát hiện máy tắt >" + Math.round(gapMax / 60) + "h — đã chốt " + autoFormatDuration(hCut) + " (từ " + log.in + " đến " + log.out + ")", "success");
+            } else {
+              log.status = "dismissed";
+              log.interrupted = true;
+            }
+          } else if (lastOut <= nowMin) {
+            log.out = aToStr(nowMin);
+          }
         }
-        var changed = false;
+
+        // Nếu tracker báo written/interrupted → chốt vào sổ
+        log = auto.log[key];
+        if (log && log.status === "written" && log.interrupted && log.fromTracker) {
+          var mObjT = getMonthObj(key.slice(0, 7));
+          mObjT.days = mObjT.days || {};
+          if (!mObjT.days[key] || mObjT.days[key].auto) {
+            var hT = autoCalcHours(aToMin(log.in), aToMin(log.out), false);
+            if (hT >= 0.5) {
+              autoWriteDay(key, hT, "Tracker " + log.in + "–" + log.out + " (ngắt công)");
+              changed = true;
+            }
+          }
+        }
+
+        // Đang làm việc → đưa giờ thực tế (vd 6h21p) ngay vào ô lịch ngày hôm nay
+        if (log && log.status === "open") {
+          if (autoSyncLiveToCalendar(key, log, nowMin)) changed = true;
+        }
+
         Object.keys(auto.log).forEach(function (k) {
           if (autoProcessDay(k, k === key, nowMin)) changed = true;
         });
@@ -3950,9 +4125,20 @@
         if (changed) {
           saveToStorage();
           renderAll();
-          showToast("Đã tự động cập nhật chấm công ngày " + key.slice(8, 10) + "/" + key.slice(5, 7), "success");
         }
         autoRenderStatus();
+      }
+
+      function autoTick() {
+        if (!auto.cfg.enabled) { autoRenderStatus(); return; }
+        pollWinTracker(function (j) {
+          var fromTracker = false;
+          if (j) {
+            fromTracker = applyWinTrackerToLog(j);
+            autoSave();
+          }
+          autoTickCore(fromTracker);
+        });
       }
 
       function autoPendingList() {
@@ -3965,7 +4151,9 @@
         var c = auto.cfg;
         var el = document.getElementById("autoStatus");
         if (!el) return;
-        var key = aDateKey(new Date());
+        var now = new Date();
+        var key = aDateKey(now);
+        var nowMin = now.getHours() * 60 + now.getMinutes();
         var log = auto.log[key];
         var txt;
         if (!c.enabled) {
@@ -3979,10 +4167,39 @@
         } else {
           var inM = aToMin(log.in);
           var projected = autoCalcHours(inM, aToMin(c.stdEnd), true);
-          var stText = { open: "Dự kiến chốt " + formatHours(projected) + " lúc " + c.stdEnd + " nếu tắt máy trong khung giờ ra",
-                         written: "Đã chấm công tự động", pending: "Cần bạn xác nhận giờ làm (xem bên dưới)",
-                         dismissed: "Không chấm tự động hôm nay" }[log.status] || "";
-          txt = 'Hôm nay: mở máy <strong>' + log.in + '</strong> · hoạt động đến <strong>' + log.out + '</strong><br><span class="muted">' + stText + '</span>';
+          var liveHours = autoCalcHours(inM, nowMin, false);
+          var liveStr = autoFormatDuration(liveHours);
+          var effStartStr = inM <= aToMin(c.startTo) ? c.stdStart : log.in;
+          var stText = "";
+          if (log.status === "open") {
+            // Ưu tiên liveHours từ Windows Tracker nếu có
+            if (winTracker.online && winTracker.last && typeof winTracker.last.liveHours === "number") {
+              liveStr = autoFormatDuration(winTracker.last.liveHours);
+              if (winTracker.last.in) effStartStr = winTracker.last.in;
+            }
+            var fromNote = log.assumedStart || (winTracker.online && winTracker.last && winTracker.last.assumedStart)
+              ? ('tính từ giờ chuẩn ' + (c.stdStart || '07:30') + ' → bây giờ')
+              : ('tính từ ' + effStartStr + ' → bây giờ');
+            var srcNote = winTracker.online
+              ? ' · <span style="color:var(--success);font-weight:700;">Tracker Windows đang chạy</span> (máy bật = vẫn tính, tắt trình duyệt cũng được)'
+              : ' · Tracker Windows chưa chạy — đang dùng giờ mở app · Cài helper trong thư mục windows-helper';
+            stText =
+              '<strong style="color:var(--success);">Đã làm việc đến hiện tại: ' + liveStr +
+              '</strong> <span class="muted">(' + fromNote + ')</span><br>' +
+              '<span class="muted">Dự kiến chốt ' + formatHours(projected) + ' lúc ' + c.stdEnd +
+              ' nếu tắt trong khung giờ ra · Ngắt công nếu máy tắt >' + Math.round((toNumber(c.gapMaxMin) || 120) / 60) + 'h' + srcNote + '</span>';
+          } else if (log.status === "written") {
+            stText = log.interrupted
+              ? 'Đã chốt do <strong>ngắt công</strong> (máy tắt lâu) · Giờ thực tế: ' + log.in + '–' + log.out
+              : "Đã chấm công tự động";
+          } else if (log.status === "pending") {
+            stText = "Cần bạn xác nhận giờ làm (xem bên dưới)";
+          } else if (log.status === "dismissed") {
+            stText = log.interrupted
+              ? "Đã ngắt công hôm nay (máy tắt lâu, giờ làm quá ngắn)"
+              : "Không chấm tự động hôm nay";
+          }
+          txt = 'Hôm nay: mở máy <strong>' + log.in + '</strong> · hoạt động đến <strong>' + log.out + '</strong><br>' + stText;
         }
         el.innerHTML = txt;
 
@@ -4019,6 +4236,10 @@
         document.getElementById("autoStdEnd").value = c.stdEnd;
         document.getElementById("autoLunch").value = c.lunch;
         document.getElementById("autoStartDate").value = auto.startDate;
+        var gapEl = document.getElementById("autoGapMax");
+        if (gapEl) gapEl.value = toNumber(c.gapMaxMin) || 120;
+        var assumeEl = document.getElementById("autoAssumeStd");
+        if (assumeEl) assumeEl.checked = c.assumeStdStart !== false;
       }
 
       function initAutoAttendance() {
@@ -4034,6 +4255,11 @@
           } else if (e.target.id === "autoStartDate") {
             if (!e.target.value) { autoFillSettings(); return; }
             auto.startDate = e.target.value;
+          } else if (e.target.id === "autoGapMax") {
+            auto.cfg.gapMaxMin = Math.max(30, Math.min(480, toNumber(e.target.value) || 120));
+            e.target.value = auto.cfg.gapMaxMin;
+          } else if (e.target.id === "autoAssumeStd") {
+            auto.cfg.assumeStdStart = !!e.target.checked;
           } else if (map[e.target.id]) {
             var v = e.target.value;
             if (!v && e.target.id !== "autoLunch") { autoFillSettings(); return; }
@@ -4050,6 +4276,7 @@
           var skip = e.target.closest("[data-auto-skip]");
           if (e.target.closest("[data-auto-bat]")) {
             var url = location.href.split("#")[0];
+            // Mở bằng trình duyệt mặc định, ưu tiên để cửa sổ mở sẵn khi bật máy
             var bat = "@echo off\r\nstart \"\" \"" + url + "\"\r\n";
             var blob = new Blob([bat], { type: "application/octet-stream" });
             var a = document.createElement("a");
@@ -4059,6 +4286,40 @@
             a.click();
             setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
             showToast("Đã tải tệp. Chép vào thư mục shell:startup để app tự mở khi bật máy", "success");
+            return;
+          }
+          if (e.target.id === "btnForceStdStart" || e.target.closest("#btnForceStdStart")) {
+            var now2 = new Date();
+            var key2 = aDateKey(now2);
+            var nowMin2 = now2.getHours() * 60 + now2.getMinutes();
+            var std = auto.cfg.stdStart || "07:30";
+            if (autoIsSunday(key2)) {
+              showToast("Hôm nay là Chủ nhật — không tự chấm công", "danger");
+              return;
+            }
+            if (!auto.cfg.enabled) {
+              showToast("Hãy bật «Bật tự động trên máy này» trước", "danger");
+              return;
+            }
+            var lg2 = auto.log[key2];
+            if (!lg2 || lg2.status === "dismissed" || lg2.status === "written") {
+              auto.log[key2] = { in: std, out: aToStr(nowMin2), status: "open", assumedStart: true };
+            } else {
+              lg2.in = std;
+              lg2.assumedStart = true;
+              if (aToMin(lg2.out) < nowMin2) lg2.out = aToStr(nowMin2);
+              lg2.status = "open";
+              delete lg2.interrupted;
+            }
+            autoSave();
+            // Đồng bộ sang Windows Tracker nếu đang chạy
+            try {
+              fetch("http://127.0.0.1:17865/force-std", { method: "GET", cache: "no-store" }).catch(function () {});
+            } catch (e3) {}
+            autoPendingSig = null;
+            autoTick();
+            renderAll();
+            showToast("Đã đặt giờ vào hôm nay = " + std + " — đang tính thời gian làm đến hiện tại", "success");
             return;
           }
           if (ok) {
@@ -4460,7 +4721,8 @@
               hours: dow === 0 ? SUNDAY_DEFAULT_HOURS : STD_HOURS,
               isNight: false,
               isHoliday: false,
-              note: ""
+              note: "",
+              auto: false
             };
           }
           mObj.manualHoursMode = false;
@@ -4507,7 +4769,8 @@
               hours: newHours,
               isNight: newNight,
               isHoliday: newHol,
-              note: newNote
+              note: newNote,
+              auto: false
             };
             showToast("Đã cập nhật " + formatHours(newHours) + " cho ngày " + targetKey.slice(8, 10) + "/" + targetKey.slice(5, 7), "success");
           }
