@@ -4185,9 +4185,7 @@
               : ' · Tracker Windows chưa chạy — đang dùng giờ mở app · Cài helper trong thư mục windows-helper';
             stText =
               '<strong style="color:var(--success);">Đã làm việc đến hiện tại: ' + liveStr +
-              '</strong> <span class="muted">(' + fromNote + ')</span><br>' +
-              '<span class="muted">Dự kiến chốt ' + formatHours(projected) + ' lúc ' + c.stdEnd +
-              ' nếu tắt trong khung giờ ra · Ngắt công nếu máy tắt >' + Math.round((toNumber(c.gapMaxMin) || 120) / 60) + 'h' + srcNote + '</span>';
+              '</strong> <span class="muted">(' + fromNote + ')</span>';
           } else if (log.status === "written") {
             stText = log.interrupted
               ? 'Đã chốt do <strong>ngắt công</strong> (máy tắt lâu) · Giờ thực tế: ' + log.in + '–' + log.out
