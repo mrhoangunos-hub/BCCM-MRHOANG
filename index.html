@@ -507,6 +507,21 @@
       border: 2px solid #f59e0b;
     }
 
+    .cal-cell { position: relative; }
+    .cal-cell.is-pubhol:not(.worked-weekday):not(.worked-sunday):not(.worked-night):not(.worked-holiday) {
+      background: rgba(239, 68, 68, 0.08);
+      border: 2px dashed #ef4444;
+    }
+    .cal-pubhol-tag {
+      position: absolute; right: 6px; bottom: 5px;
+      background: #ef4444; color: #fff; font-size: 0.62rem; font-weight: 800;
+      padding: 1px 6px; border-radius: 999px; line-height: 1.4; pointer-events: none;
+    }
+    .pubhol-title { font-size: 0.8rem; font-weight: 700; color: var(--text-muted); width: 100%; }
+    #pubHolList { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    #pubHolList:empty { display: none; }
+    .pubhol-chip { background: #fee2e2; color: #b91c1c; border-radius: 999px; padding: 3px 10px; font-size: 0.76rem; }
+    body.dark-mode .pubhol-chip { background: rgba(239,68,68,.2); color: #fca5a5; }
     .cal-cell.worked-night {
       background: rgba(99, 102, 241, 0.14);
       border: 2px solid #6366f1;
@@ -1422,12 +1437,14 @@
           </div>
 
           <div id="calGrid" class="cal-grid"></div>
+          <div id="pubHolList"></div>
 
           <div class="legend-bar">
             <span class="legend-item"><span class="dot"></span>Trống</span>
             <span class="legend-item"><span class="dot green-active"></span>Đã chấm công (T2–T7)</span>
             <span class="legend-item"><span class="dot pink"></span>Chủ nhật</span>
             <span class="legend-item"><span class="dot amber"></span>Ngày lễ</span>
+            <span class="legend-item"><span class="cal-pubhol-tag" style="position:static;">Lễ</span>Ngày nghỉ lễ</span>
             <span class="legend-item"><span class="dot purple"></span>Ca đêm</span>
             <span class="legend-item"><span class="dot ot-badge"></span>Có tăng ca &gt;9,5h</span>
           </div>
@@ -2022,6 +2039,113 @@
 
       function isPageUnlocked(pageName) {
         return pageName === "data" ? dataUnlocked : state.sessionUnlocked;
+      }
+
+      /* ===== NGÀY LỄ VIỆT NAM (dương lịch + âm lịch) ===== */
+      var LUNAR_TZ = 7;
+      function jdFromDate(dd, mm, yy) {
+        var a = Math.floor((14 - mm) / 12), y = yy + 4800 - a, m = mm + 12 * a - 3;
+        var jd = dd + Math.floor((153 * m + 2) / 5) + 365 * y + Math.floor(y / 4) - Math.floor(y / 100) + Math.floor(y / 400) - 32045;
+        if (jd < 2299161) jd = dd + Math.floor((153 * m + 2) / 5) + 365 * y + Math.floor(y / 4) - 32083;
+        return jd;
+      }
+      function jdToDate(jd) {
+        var a, b, c;
+        if (jd > 2299160) { a = jd + 32044; b = Math.floor((4 * a + 3) / 146097); c = a - Math.floor(b * 146097 / 4); }
+        else { b = 0; c = jd + 32082; }
+        var d = Math.floor((4 * c + 3) / 1461), e = c - Math.floor(1461 * d / 4), m = Math.floor((5 * e + 2) / 153);
+        return [e - Math.floor((153 * m + 2) / 5) + 1, m + 3 - 12 * Math.floor(m / 10), b * 100 + d - 4800 + Math.floor(m / 10)];
+      }
+      function newMoonJD(k) {
+        var T = k / 1236.85, T2 = T * T, T3 = T2 * T, dr = Math.PI / 180;
+        var Jd1 = 2415020.75933 + 29.53058868 * k + 0.0001178 * T2 - 0.000000155 * T3;
+        Jd1 = Jd1 + 0.00033 * Math.sin((166.56 + 132.87 * T - 0.009173 * T2) * dr);
+        var M = 359.2242 + 29.10535608 * k - 0.0000333 * T2 - 0.00000347 * T3;
+        var Mpr = 306.0253 + 385.81691806 * k + 0.0107306 * T2 + 0.00001236 * T3;
+        var F = 21.2964 + 390.67050646 * k - 0.0016528 * T2 - 0.00000239 * T3;
+        var C1 = (0.1734 - 0.000393 * T) * Math.sin(M * dr) + 0.0021 * Math.sin(2 * dr * M);
+        C1 = C1 - 0.4068 * Math.sin(Mpr * dr) + 0.0161 * Math.sin(dr * 2 * Mpr);
+        C1 = C1 - 0.0004 * Math.sin(dr * 3 * Mpr);
+        C1 = C1 + 0.0104 * Math.sin(dr * 2 * F) - 0.0051 * Math.sin(dr * (M + Mpr));
+        C1 = C1 - 0.0074 * Math.sin(dr * (M - Mpr)) + 0.0004 * Math.sin(dr * (2 * F + M));
+        C1 = C1 - 0.0004 * Math.sin(dr * (2 * F - M)) - 0.0006 * Math.sin(dr * (2 * F + Mpr));
+        C1 = C1 + 0.0010 * Math.sin(dr * (2 * F - Mpr)) + 0.0005 * Math.sin(dr * (2 * Mpr + M));
+        var dt = T < -11 ? 0.001 + 0.000839 * T + 0.0002261 * T2 - 0.00000845 * T3 - 0.000000081 * T * T3
+                         : -0.000278 + 0.000265 * T + 0.000262 * T2;
+        return Jd1 + C1 - dt;
+      }
+      function newMoonDay(k) { return Math.floor(newMoonJD(k) + 0.5 + LUNAR_TZ / 24); }
+      function sunLongitude(jdn) {
+        var T = (jdn - 2451545.5 - LUNAR_TZ / 24) / 36525, T2 = T * T, dr = Math.PI / 180;
+        var M = 357.52910 + 35999.05030 * T - 0.0001559 * T2 - 0.00000048 * T * T2;
+        var L0 = 280.46645 + 36000.76983 * T + 0.0003032 * T2;
+        var DL = (1.914600 - 0.004817 * T - 0.000014 * T2) * Math.sin(dr * M);
+        DL = DL + (0.019993 - 0.000101 * T) * Math.sin(dr * 2 * M) + 0.000290 * Math.sin(dr * 3 * M);
+        var L = (L0 + DL) * dr;
+        L = L - Math.PI * 2 * Math.floor(L / (Math.PI * 2));
+        return Math.floor(L / Math.PI * 6);
+      }
+      function lunarMonth11(yy) {
+        var off = jdFromDate(31, 12, yy) - 2415021;
+        var k = Math.floor(off / 29.530588853);
+        var nm = newMoonDay(k);
+        if (sunLongitude(nm) >= 9) nm = newMoonDay(k - 1);
+        return nm;
+      }
+      function leapMonthOffset(a11) {
+        var k = Math.floor((a11 - 2415021.076998695) / 29.530588853 + 0.5);
+        var last = 0, i = 1, arc = sunLongitude(newMoonDay(k + i));
+        do { last = arc; i++; arc = sunLongitude(newMoonDay(k + i)); } while (arc !== last && i < 14);
+        return i - 1;
+      }
+      // Đổi ngày âm (không nhuận) sang [ngày, tháng, năm] dương; trả null nếu ngày âm không tồn tại
+      function lunarToSolar(ld, lm, ly) {
+        var a11, b11;
+        if (lm < 11) { a11 = lunarMonth11(ly - 1); b11 = lunarMonth11(ly); }
+        else { a11 = lunarMonth11(ly); b11 = lunarMonth11(ly + 1); }
+        var k = Math.floor(0.5 + (a11 - 2415021.076998695) / 29.530588853);
+        var off = lm - 11; if (off < 0) off += 12;
+        if (b11 - a11 > 365) {
+          var lo = leapMonthOffset(a11), lmo = lo - 2; if (lmo < 0) lmo += 12;
+          if (off >= lmo && lo - 2 >= 0 && off >= lo - 1) off += 1;
+          else if (off >= lo - 1 && lo - 2 >= 0) off += 1;
+        }
+        var start = newMoonDay(k + off), next = newMoonDay(k + off + 1);
+        if (ld > next - start) return null;
+        return jdToDate(start + ld - 1);
+      }
+      var holidayCache = {};
+      function getHolidaysOfYear(year) {
+        if (holidayCache[year]) return holidayCache[year];
+        var map = {};
+        function put(d, m, y, name) {
+          if (y !== year) return;
+          var k = y + "-" + String(m).padStart(2, "0") + "-" + String(d).padStart(2, "0");
+          map[k] = map[k] ? map[k] + " · " + name : name;
+        }
+        put(1, 1, year, "Tết Dương lịch");
+        put(30, 4, year, "Giải phóng miền Nam");
+        put(1, 5, year, "Quốc tế Lao động");
+        put(2, 9, year, "Quốc khánh");
+        // Giỗ Tổ Hùng Vương 10/3 âm
+        var g = lunarToSolar(10, 3, year); if (g) put(g[0], g[1], g[2], "Giỗ Tổ Hùng Vương");
+        // Tết Nguyên đán: mùng 1-3 năm nay, và 28-30 tháng Chạp của năm trước (thuộc dương lịch năm nay)
+        var t1 = lunarToSolar(1, 1, year);
+        if (t1) {
+          var jd1 = jdFromDate(t1[0], t1[1], t1[2]);
+          for (var i = 0; i < 3; i++) { var a = jdToDate(jd1 + i); put(a[0], a[1], a[2], "Tết Nguyên đán (mùng " + (i + 1) + ")"); }
+          var last = jdToDate(jd1 - 1); // 29 hoặc 30 Chạp
+          var lastIs30 = lunarToSolar(30, 12, year - 1) !== null;
+          var chap = lastIs30 ? [28, 29, 30] : [28, 29];
+          for (var j = 0; j < chap.length; j++) {
+            var back = chap.length - j; // số ngày lùi từ mùng 1
+            var b = jdToDate(jd1 - back);
+            put(b[0], b[1], b[2], "Tết Nguyên đán (" + chap[j] + " Chạp)");
+          }
+        }
+        // Tết năm sau có thể rơi vào cuối tháng 12 dương lịch? (28-30 Chạp luôn thuộc tháng 1-2) nên không cần xét
+        holidayCache[year] = map;
+        return map;
       }
 
       function toNumber(val) {
@@ -2717,6 +2841,7 @@
           var isNight = !!(rawEntry && rawEntry.isNight);
           var isHoliday = !!(rawEntry && rawEntry.isHoliday);
           var note = rawEntry && rawEntry.note ? String(rawEntry.note) : "";
+          var pubHolName = getHolidaysOfYear(year)[dateKey] || "";
 
           var stdPart = 0;
           var otWeekPart = 0;
@@ -2759,6 +2884,7 @@
             otSunPart: otSunPart,
             isNight: isNight,
             isHoliday: isHoliday,
+            pubHoliday: pubHolName,
             note: note
           });
         }
@@ -3029,6 +3155,7 @@
             }
           }
 
+          if (item.pubHoliday) cellCls += " is-pubhol";
           if (state.editingDateKey === item.dateKey) {
             cellCls += " is-editing";
           }
@@ -3040,8 +3167,9 @@
               (item.otWeekPart > 0 ? '<span class="cal-ot-pill tabular">+' + formatHours(item.otWeekPart) + '</span>' : "")
             : '<span class="cal-empty-lbl">Trống</span>';
 
+          var holTag = item.pubHoliday ? '<span class="cal-pubhol-tag">Lễ</span>' : "";
           gridHtml.push(
-            '<button type="button" class="' + cellCls + '" data-toggle-day="' + item.dateKey + '">' +
+            '<button type="button" class="' + cellCls + '" data-toggle-day="' + item.dateKey + '"' + (item.pubHoliday ? ' title="' + escapeHtml(item.pubHoliday) + '"' : '') + '>' + holTag +
               '<div class="cal-top">' +
                 '<span class="cal-day-num tabular' + (item.isSunday ? ' sun' : '') + '">' + item.day + '</span>' +
                 '<span class="cal-dots">' + otDotHtml + '<span class="' + dotCls + '"></span></span>' +
@@ -3052,6 +3180,12 @@
         }
 
         document.getElementById("calGrid").innerHTML = gridHtml.join("");
+
+        var holList = sum.dayItems.filter(function (d) { return d.pubHoliday; }).map(function (d) {
+          return '<span class="pubhol-chip"><strong>' + d.dd + '/' + d.mm + '</strong> ' + escapeHtml(d.pubHoliday) + '</span>';
+        });
+        var holBox = document.getElementById("pubHolList");
+        if (holBox) holBox.innerHTML = holList.length ? '<div class="pubhol-title">Ngày lễ nghỉ trong tháng:</div>' + holList.join("") : "";
 
         var workedItems = sum.dayItems.filter(function (d) { return d.worked; });
         document.getElementById("lblJournalCount").textContent = workedItems.length + " ngày đã chấm";
@@ -3646,8 +3780,9 @@
 
         for (var d = 1; d <= daysInMonth; d++) {
           var dow = new Date(y, m - 1, d).getDay();
-          if (dow !== 0) {
-            var key = y + "-" + String(m).padStart(2, "0") + "-" + String(d).padStart(2, "0");
+          var keyChk = y + "-" + String(m).padStart(2, "0") + "-" + String(d).padStart(2, "0");
+          if (dow !== 0 && !getHolidaysOfYear(y)[keyChk]) {
+            var key = keyChk;
             var existing = mObj.days[key];
             mObj.days[key] = {
               worked: true,
@@ -3661,7 +3796,7 @@
         mObj.manualHoursMode = false;
         saveToStorage();
         renderAll();
-        showToast("Đã chấm chuẩn 9,5h cho tất cả ngày T2–T7", "success");
+        showToast("Đã chấm chuẩn 9,5h cho các ngày T2–T7 (bỏ qua ngày lễ)", "success");
       });
 
       document.getElementById("btnClearMonthCal").addEventListener("click", function () {
