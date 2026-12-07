@@ -2036,7 +2036,7 @@
         </div>
 
         <div class="card">
-          <h2 class="section-title">So sánh &amp; Chuyển nhanh các tháng đã lưu</h2>
+          <h2 class="section-title">So sánh &amp; Chuyển nhanh 12 tháng gần nhất</h2>
           <p class="section-desc">Bấm vào một tháng để mở bảng chấm công của tháng đó</p>
           <div id="ovMonthHistory" class="month-history-list"></div>
         </div>
@@ -3798,8 +3798,19 @@
           );
         }).join("");
 
-        var keys = Object.keys(state.months).sort().reverse();
+        var todayKey = getTodayMonthKey();
+        var keys = [];
+        for (var hk = 0; hk < 12; hk++) keys.push(shiftMonth(todayKey, -hk));
         document.getElementById("ovMonthHistory").innerHTML = keys.map(function (ym) {
+          if (!state.months[ym]) {
+            return (
+              '<button type="button" class="history-btn' + (ym === state.activeMonth ? ' active' : '') + '" data-select-month="' + ym + '">' +
+                '<div><strong>' + escapeHtml(formatMonthTitle(ym)) + (ym === state.activeMonth ? ' (Đang chọn)' : '') + '</strong>' +
+                '<div style="font-size:0.76rem; color:var(--text-light);">Chưa có dữ liệu</div></div>' +
+                '<strong class="tabular" style="color:var(--text-light);">—</strong>' +
+              '</button>'
+            );
+          }
           var s = computeMonthSummary(ym);
           var isCur = ym === state.activeMonth;
           return (
