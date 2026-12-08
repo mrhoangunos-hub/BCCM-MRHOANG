@@ -4288,13 +4288,14 @@
             stText = log.otConfirmed
               ? 'Đã chốt <strong>tăng ca</strong> đến ' + log.out + ' · Tăng ca: ' + autoFormatDuration(Math.max(0, autoCalcHours(inM, aToMin(log.out), false) - STD_HOURS))
               : log.interrupted
-              ? 'Đã chốt do <strong>ngắt công</strong> (máy tắt lâu) · Giờ thực tế: ' + log.in + '–' + log.out
+              ? 'Đã chốt do <strong>ngắt công</strong> (máy tắt lâu) · Giờ thực tế: ' + log.in + '–' + log.out +
+                ' <button type="button" class="btn btn-soft-primary btn-sm" data-auto-resume="1">Máy vẫn bật — tính tiếp đến bây giờ</button>'
               : "Đã chấm công tự động";
           } else if (log.status === "pending") {
             stText = "Cần bạn xác nhận giờ làm (xem bên dưới)";
           } else if (log.status === "dismissed") {
             stText = log.interrupted
-              ? "Đã ngắt công hôm nay (máy tắt lâu, giờ làm quá ngắn)"
+              ? 'Đã ngắt công hôm nay (máy tắt lâu, giờ làm quá ngắn) <button type="button" class="btn btn-soft-primary btn-sm" data-auto-resume="1">Máy vẫn bật — tính tiếp đến bây giờ</button>'
               : "Không chấm tự động hôm nay";
           }
           txt = 'Hôm nay: mở máy <strong>' + log.in + '</strong> · hoạt động đến <strong>' + log.out + '</strong><br>' + stText;
@@ -4391,6 +4392,21 @@
             showToast("Đã tải tệp. Chép vào thư mục shell:startup để app tự mở khi bật máy", "success");
             return;
           }
+          if (e.target.closest("[data-auto-resume]")) {
+            // Báo ngắt công nhầm (máy thực ra vẫn bật) → mở lại bộ đếm, tính tiếp đến hiện tại
+            var nowR = new Date();
+            var rl = auto.log[aDateKey(nowR)];
+            if (rl) {
+              rl.status = "open";
+              delete rl.interrupted;
+              rl.out = aToStr(nowR.getHours() * 60 + nowR.getMinutes());
+              autoSave();
+              autoPendingSig = null;
+              autoTick();
+              showToast("Đã tính tiếp công đến bây giờ", "success");
+            }
+            return;
+          }
           if (e.target.id === "btnForceStdStart" || e.target.closest("#btnForceStdStart")) {
             var now2 = new Date();
             var key2 = aDateKey(now2);
@@ -4444,6 +4460,13 @@
         });
         autoTick();
         setInterval(autoTick, 30000);
+        // Nhịp tim từ Web Worker: tab chạy nền / thu nhỏ bị trình duyệt làm chậm timer thường,
+        // nhưng Worker vẫn đều đặn → tránh báo "ngắt công" nhầm khi đang làm việc.
+        try {
+          var hbSrc = "setInterval(function(){postMessage(1)},15000);";
+          var hbWorker = new Worker(URL.createObjectURL(new Blob([hbSrc], { type: "application/javascript" })));
+          hbWorker.onmessage = function () { autoTick(); };
+        } catch (eW) {}
         document.addEventListener("visibilitychange", function () { if (!document.hidden) autoTick(); });
         window.addEventListener("pagehide", function () { autoTick(); });
       }
