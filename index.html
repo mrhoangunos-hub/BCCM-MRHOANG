@@ -4387,6 +4387,27 @@
 
       function initAutoAttendance() {
         autoLoad();
+        // Sửa 1 lần: ngày 08/12/2026 làm đến 20:00 (đã tick tăng ca) nhưng bản cũ chốt lệch còn 1,83h
+        try {
+          var FIX_KEY = "so_luong_fix_20261208_v1";
+          if (!localStorage.getItem(FIX_KEY)) {
+            var fixDay = "2026-12-08";
+            var fixMonth = state.months["2026-12"];
+            var fixEnt = fixMonth && fixMonth.days && fixMonth.days[fixDay];
+            if (fixEnt && fixEnt.worked && toNumber(fixEnt.hours) < 11.5) {
+              fixMonth.days[fixDay] = {
+                worked: true, hours: 11.5, isNight: false, isHoliday: false,
+                note: "Tăng ca 07:30–20:00 (đã sửa lại theo giờ tắt máy 20:00)", auto: false
+              };
+              fixMonth.manualHoursMode = false;
+              if (auto.log[fixDay]) { auto.log[fixDay].out = "20:00"; auto.log[fixDay].otConfirmed = true; auto.log[fixDay].status = "written"; autoSave(); }
+              saveToStorage();
+              renderAll();
+              showToast("Đã sửa ngày 08/12: làm đến 20:00 → 11,5h (tăng ca 2h)", "success");
+            }
+            localStorage.setItem(FIX_KEY, "1");
+          }
+        } catch (eFix) {}
         if (!auto.startDate) { auto.startDate = aDateKey(new Date()); autoSave(); }
         autoFillSettings();
         var card = document.getElementById("autoAttCard");
