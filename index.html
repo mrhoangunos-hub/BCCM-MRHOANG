@@ -1583,6 +1583,10 @@
             <label>Hiện ô xác nhận TC từ<input type="time" id="autoOtFrom" class="tbl-input" title="Từ giờ này nếu máy còn mở, ô XÁC NHẬN TC sẽ hiện ra" /></label>
             <label>Ngắt công nếu máy tắt (phút)<input type="number" id="autoGapMax" class="tbl-input" step="15" min="30" max="480" title="Nếu máy tắt/reset lâu hơn mức này thì chốt giờ thực tế và coi là nghỉ ngày" /></label>
             <label style="flex-direction:row; align-items:center; gap:8px; grid-column:1/-1;">
+              <input type="checkbox" id="autoOtAuto" style="width:16px;height:16px;accent-color:var(--primary);" />
+              <span>Máy còn mở quá mốc tăng ca (19:00) → tự tính tăng ca đến lúc tắt máy, không cần tick xác nhận</span>
+            </label>
+            <label style="flex-direction:row; align-items:center; gap:8px; grid-column:1/-1;">
               <input type="checkbox" id="autoAssumeStd" style="width:16px;height:16px;accent-color:var(--primary);" />
               <span>Lần đầu mở app trong ngày → lấy giờ vào chuẩn (7:30), không lấy giờ mở app</span>
             </label>
@@ -1592,7 +1596,7 @@
             Tracker chạy ẩn khi bật máy, tính giờ theo máy bật/tắt — <strong>tắt trình duyệt vẫn được đếm</strong>.
             App sẽ tự lấy giờ từ Tracker (cổng 17865). Nếu chưa cài Tracker: lần đầu mở app trong ngày lấy 7:30; cần để tab chạy nền.
             Máy tắt/reset &gt; số phút ngắt công (mặc định 2h) = chốt giờ thực tế đến lúc tắt.
-            <strong>Tăng ca:</strong> từ mốc 19:00 nếu máy còn mở, ô <strong>XÁC NHẬN TC</strong> sẽ hiện ra — tick vào thì giờ làm hôm đó tính đến lúc tắt máy, phần vượt 9,5h tự vào bảng chấm công (150%).
+            <strong>Quy tắc chốt công:</strong> máy tắt trước 18:00 → tính đến giờ tắt; tắt từ 18:00 đến trước 19:00 → chốt theo giờ ra chuẩn 18:00; máy còn mở quá 19:00 → <strong>tự tính tăng ca</strong> đến lúc tắt máy (phần vượt 9,5h tự vào bảng chấm công, 150%). Máy tắt quá số phút ngắt công mà không bật lại → ngắt công đúng lúc máy tắt. Mọi thứ tự chốt, không cần bấm xác nhận (ô XÁC NHẬN TC chỉ để bỏ tick nếu hôm đó không tăng ca).
           </p>
           <div style="margin-top:10px; display:flex; flex-wrap:wrap; gap:8px;">
             <button type="button" class="btn btn-soft-primary btn-sm" id="btnForceStdStart">Đặt giờ vào hôm nay = 7:30</button>
@@ -3853,6 +3857,8 @@
           gapMaxMin: 120,
           // Từ mốc này, nếu máy còn mở thì hiện ô XÁC NHẬN TC (tăng ca tính đến lúc tắt máy)
           otFrom: "19:00",
+          // Tự bật tăng ca khi máy còn mở quá mốc otFrom (không cần tick)
+          autoOt: true,
           // Lần đầu mở app trong ngày: luôn lấy giờ vào chuẩn (7:30) thay vì giờ mở app thực tế
           assumeStdStart: true,
           // Dùng helper Windows chạy nền (http://127.0.0.1:17865) — tính giờ theo máy bật/tắt
@@ -3993,34 +3999,74 @@
         mObj.manualHoursMode = false;
       }
 
-      // Bỏ xác nhận tăng ca của một ngày (khi người dùng tự sửa tay ngày đó)
+      // ===== QUY TẮC CHỐT CÔNG THEO GIỜ MÁY BẬT → TẮT =====
+      //  • Máy còn mở quá mốc tăng ca (19:00): tính thẳng đến lúc tắt máy (phần vượt 9,5h = tăng ca 150%)
+      //  • Tắt máy từ giờ ra chuẩn (18:00) nhưng trước mốc 19:00: lấy giờ ra chuẩn, không tăng ca
+      //  • Tắt máy trước giờ ra chuẩn: tính đúng giờ tắt máy
+      //  • Máy tắt > 2h không bật lại: ngắt công, chốt đúng lúc máy tắt (giờ hoạt động cuối cùng)
+      function autoFinalHours(log) {
+        var inM = aToMin(log.in), outM = aToMin(log.out);
+        if (log.otConfirmed) return autoCalcHours(inM, outM, false);
+        return autoCalcHours(inM, outM, outM >= aToMin(auto.cfg.endFrom));
+      }
+
+      function autoFinalNote(log, why) {
+        var head = log.otConfirmed
+          ? "Tăng ca " + log.in + "–" + log.out
+          : "Tự động " + log.in + "–" + (aToMin(log.out) >= aToMin(auto.cfg.endFrom) ? auto.cfg.stdEnd : log.out);
+        return head + (why ? " (" + why + ")" : "");
+      }
+
+      // Chốt công của một ngày theo giờ máy tắt. Trả về true nếu sổ chấm công thay đổi.
+      function autoFinalizeDay(key, log, why) {
+        var h = autoFinalHours(log);
+        var mObj = getMonthObj(key.slice(0, 7));
+        mObj.days = mObj.days || {};
+        if (h < 0.5) {
+          // Mở máy quá ngắn → không tính công, bỏ bản live tạm
+          var ent = mObj.days[key];
+          log.status = "dismissed";
+          if (ent && ent.auto) { delete mObj.days[key]; return true; }
+          return false;
+        }
+        autoWriteDay(key, h, autoFinalNote(log, why), false);
+        log.status = "written";
+        return true;
+      }
+
+      // Người dùng tự sửa tay một ngày → thôi tự động tính tăng ca cho ngày đó
       function autoReleaseOt(key) {
         var lg = auto.log[key];
-        if (lg && lg.otConfirmed) {
+        if (lg) {
           lg.otConfirmed = false;
+          lg.otAuto = false;
+          lg.otOff = true;
           autoSave();
           autoPendingSig = null;
         }
       }
 
-      // Tick / bỏ tick ô XÁC NHẬN TC của ngày hôm nay
+      // Tick / bỏ tick ô XÁC NHẬN TC của ngày hôm nay (mặc định app tự tick khi máy mở quá 19:00)
       function autoSetOtConfirm(checked) {
         var now = new Date();
         var key = aDateKey(now);
         var nowMin = now.getHours() * 60 + now.getMinutes();
         var log = auto.log[key];
         if (!log) { autoRenderStatus(); return; }
+        log.otAuto = false;
         if (checked) {
           log.otConfirmed = true;
-          // Mở lại bộ đếm: giờ làm sẽ chạy tiếp đến lúc tắt máy
-          log.status = "open";
-          delete log.interrupted;
-          if (aToMin(log.out) < nowMin) log.out = aToStr(nowMin);
-          showToast("Đã xác nhận tăng ca — giờ làm thêm tính đến lúc tắt máy", "success");
+          log.otOff = false;
+          showToast("Đã bật tăng ca — giờ làm thêm tính đến lúc tắt máy", "success");
         } else {
           log.otConfirmed = false;
-          showToast("Đã bỏ xác nhận tăng ca");
+          log.otOff = true;
+          showToast("Hôm nay không tính tăng ca — công chốt theo giờ ra chuẩn " + (auto.cfg.stdEnd || "18:00"));
         }
+        // Mở lại bộ đếm để tính lại theo lựa chọn mới
+        log.status = "open";
+        delete log.interrupted;
+        if (aToMin(log.out) < nowMin) log.out = aToStr(nowMin);
         autoSave();
         autoPendingSig = null;
         autoTick();
@@ -4044,9 +4090,12 @@
           var endM = log.status === "open" ? nowMin : aToMin(log.out);
           var otH = Math.max(0, autoCalcHours(aToMin(log.in), endM, false) - STD_HOURS);
           info.textContent = "Tăng ca " + autoFormatDuration(otH) + " · tính đến " +
-            (log.status === "open" ? "bây giờ (sẽ chốt theo giờ tắt máy)" : log.out + " (giờ tắt máy)");
+            (log.status === "open" ? "bây giờ (chốt theo giờ tắt máy)" : log.out + " (giờ tắt máy)") +
+            (log.otAuto ? " · TỰ ĐỘNG vì máy còn mở quá " + (c.otFrom || "19:00") + " — bỏ tick nếu hôm nay không tăng ca" : "");
         } else {
-          info.textContent = "Máy còn mở quá " + (c.otFrom || "19:00") + " — tick để tính tăng ca đến lúc tắt máy";
+          info.textContent = log.otOff
+            ? "Hôm nay đã tắt tăng ca — tick để tính lại"
+            : "Máy còn mở quá " + (c.otFrom || "19:00") + " — tick để tính tăng ca đến lúc tắt máy";
         }
       }
 
@@ -4057,16 +4106,19 @@
         var mObj = getMonthObj(key.slice(0, 7));
         mObj.days = mObj.days || {};
         var entry = mObj.days[key];
-        // Không đè nếu user đã sửa thủ công (auto === false / không có flag auto)
         var otOn = !!log.otConfirmed;
-        // Đã xác nhận tăng ca thì được phép ghi đè cả ô đã chấm tay
+        // Không đè ô người dùng đã sửa tay — trừ khi đang tính tăng ca
         if (entry && entry.worked && entry.auto === false && !otOn) return false;
-        var liveH = autoCalcHours(aToMin(log.in), nowMin, false);
-        if (!otOn && winTracker.online && winTracker.last && typeof winTracker.last.liveHours === "number") {
+        var inM = aToMin(log.in);
+        // Sau giờ ra chuẩn mà chưa tới mốc tăng ca: giữ nguyên giờ chuẩn, chưa tính thêm
+        var capped = !otOn && nowMin >= aToMin(auto.cfg.endFrom);
+        var liveH = capped ? autoCalcHours(inM, 0, true) : autoCalcHours(inM, nowMin, false);
+        if (!otOn && !capped && winTracker.online && winTracker.last && typeof winTracker.last.liveHours === "number") {
           liveH = winTracker.last.liveHours;
         }
         if (liveH < 0.05) return false;
-        var note = otOn ? "Tăng ca đã xác nhận · đang chạy" : "Đang làm " + log.in + "→bây giờ";
+        var note = otOn ? "Tăng ca " + log.in + "→bây giờ (đang chạy)"
+          : (capped ? "Tự động " + log.in + "–" + auto.cfg.stdEnd + " (đang chạy)" : "Đang làm " + log.in + "→bây giờ");
         var prev = entry && entry.worked ? Number(entry.hours) : -1;
         // Ghi khi đổi ≥ ~3 phút, hoặc lần đầu chuyển từ bản chuẩn/cũ sang live
         var alreadyLive = entry && entry.live && entry.auto;
@@ -4087,61 +4139,33 @@
       // Trả về true nếu dữ liệu tháng bị thay đổi
       function autoProcessDay(key, isToday, nowMin) {
         var log = auto.log[key];
-        var c = auto.cfg;
         if (!log || log.status === "dismissed") return false;
         // Chỉ tự chấm từ ngày bắt đầu trở đi, và không bao giờ tự chấm Chủ nhật
         if (key < auto.startDate || autoIsSunday(key)) { log.status = "dismissed"; return false; }
-        var inM = aToMin(log.in);
-        var outM = aToMin(log.out);
-        var endFrom = aToMin(c.endFrom);
-        var endTo = aToMin(c.endTo);
         var mObj = getMonthObj(key.slice(0, 7));
         mObj.days = mObj.days || {};
         var entry = mObj.days[key];
-        var inWin = outM >= endFrom && outM <= endTo;
+
+        // Dữ liệu cũ ở trạng thái "chờ xác nhận" → không hỏi nữa, xử lý như ngày bình thường
+        if (log.status === "pending") log.status = "open";
 
         if (log.status === "open") {
-          if (log.otConfirmed) {
-            // Hôm nay: bộ đếm còn chạy, giờ live đã được đẩy vào lịch
-            if (isToday) return false;
-            // Ngày đã qua: chốt theo đúng giờ tắt máy (giờ hoạt động cuối cùng)
-            var hO = autoCalcHours(inM, outM, false);
-            if (hO < 0.5) { log.status = "dismissed"; return false; }
-            autoWriteDay(key, hO, "Tăng ca đến " + log.out + " (đã xác nhận)", true);
-            log.status = "written";
-            return true;
-          }
-          if (entry && !entry.auto) { log.status = "dismissed"; return false; }
-          if (inM >= endFrom) { log.status = "dismissed"; return false; }
-          if (isToday && nowMin < endFrom) return false;
-          if (inWin) {
-            var h = autoCalcHours(inM, outM, true);
-            if (h < 2) { log.status = "dismissed"; return false; }
-            autoWriteDay(key, h, "Tự động " + log.in + "–" + aToStr(aToMin(c.stdEnd)));
-            log.status = "written";
-            return true;
-          }
-          if (outM > endTo || !isToday) { log.status = "pending"; }
-          return false;
+          // Người dùng đã tự sửa tay ngày này → app không đè
+          if (entry && entry.auto === false && !log.otConfirmed) { log.status = "dismissed"; return false; }
+          // Hôm nay: máy còn chạy, giờ live đã được đẩy vào lịch
+          if (isToday) return false;
+          // Ngày đã qua: tự chốt đúng giờ máy tắt, không cần thao tác gì
+          return autoFinalizeDay(key, log, "máy tắt lúc " + log.out);
         }
+
         if (log.status === "written") {
-          if (log.otConfirmed) {
-            var hW = autoCalcHours(inM, outM, false);
-            if (hW < 0.5) return false;
-            if (entry && entry.worked && entry.auto === false && Math.abs(toNumber(entry.hours) - hW) < 0.01) return false;
-            autoWriteDay(key, hW, "Tăng ca đến " + log.out + " (đã xác nhận)", true);
-            return true;
-          }
+          var hW = autoFinalHours(log);
+          if (hW < 0.5) return false;
           if (!entry) { log.status = "dismissed"; return false; }
-          if (entry.auto && isToday && outM > endTo) {
-            delete mObj.days[key];
-            log.status = "pending";
-            return true;
-          }
-          return false;
-        }
-        if (log.status === "pending") {
-          if (entry && !entry.auto) log.status = "dismissed";
+          if (entry.auto === false) return false; // người dùng đã sửa tay
+          if (Math.abs(toNumber(entry.hours) - hW) < 0.01) return false;
+          autoWriteDay(key, hW, autoFinalNote(log, "máy tắt lúc " + log.out), false);
+          return true;
         }
         return false;
       }
@@ -4168,24 +4192,35 @@
         } else if (log.status === "open") {
           var lastOut = aToMin(log.out);
           var gap = nowMin - lastOut;
-          // Máy tắt / reset quá lâu (> gapMax phút) → ngắt công, chốt giờ thực tế đến lúc tắt máy
           if (gap > gapMax) {
-            var hCut = autoCalcHours(aToMin(log.in), lastOut, false);
-            if (hCut >= 0.5) {
-              autoWriteDay(key, hCut, log.otConfirmed
-                ? "Tăng ca đến " + log.out + " (đã xác nhận, máy tắt)"
-                : "Tự động " + log.in + "–" + log.out + " (ngắt công, máy tắt >" + Math.round(gapMax / 60) + "h)", !!log.otConfirmed);
-              log.status = "written";
-              log.interrupted = true;
-              changed = true;
-              showToast("Phát hiện máy tắt >" + Math.round(gapMax / 60) + "h — đã chốt " + autoFormatDuration(hCut) + " (từ " + log.in + " đến " + log.out + ")", "success");
-            } else {
-              log.status = "dismissed";
-              log.interrupted = true;
+            // Máy tắt > gapMax phút mà không bật lại → ngắt công đúng lúc máy tắt (giờ hoạt động cuối)
+            autoFinalizeDay(key, log, "ngắt công: máy tắt từ " + log.out + ", >" + Math.round(gapMax / 60) + "h không bật lại");
+            log.interrupted = true;
+            changed = true;
+            if (log.status === "written") {
+              showToast("Máy tắt từ " + log.out + " quá " + Math.round(gapMax / 60) + "h — đã ngắt công, chốt " + autoFormatDuration(autoFinalHours(log)) + " (" + log.in + "–" + log.out + ")", "success");
             }
           } else if (lastOut <= nowMin) {
             log.out = aToStr(nowMin);
           }
+        }
+
+        // Máy còn mở quá mốc tăng ca (19:00) → tự tính tăng ca, không cần bấm xác nhận
+        log = auto.log[key];
+        if (log && log.status === "open" && auto.cfg.autoOt !== false && !log.otConfirmed && !log.otOff) {
+          var otFromM = aToMin(auto.cfg.otFrom || "19:00");
+          if (nowMin >= otFromM && aToMin(log.in) < otFromM && !autoIsSunday(key) && key >= auto.startDate) {
+            log.otConfirmed = true;
+            log.otAuto = true;
+            changed = true;
+            showToast("Máy còn mở quá " + (auto.cfg.otFrom || "19:00") + " — tự tính tăng ca đến lúc tắt máy", "success");
+          }
+        }
+
+        // Đang tính tăng ca: giờ tắt máy = lần cuối app còn thấy máy chạy (không phụ thuộc nguồn chậm của tracker)
+        log = auto.log[key];
+        if (log && log.otConfirmed && log.status === "open" && aToMin(log.out) < nowMin) {
+          log.out = aToStr(nowMin);
         }
 
         // Nếu tracker báo written/interrupted → chốt vào sổ
@@ -4193,12 +4228,11 @@
         if (log && log.status === "written" && log.interrupted && log.fromTracker) {
           var mObjT = getMonthObj(key.slice(0, 7));
           mObjT.days = mObjT.days || {};
-          if (!mObjT.days[key] || mObjT.days[key].auto) {
-            var hT = autoCalcHours(aToMin(log.in), aToMin(log.out), false);
-            if (hT >= 0.5) {
-              autoWriteDay(key, hT, log.otConfirmed
-                ? "Tăng ca đến " + log.out + " (đã xác nhận)"
-                : "Tracker " + log.in + "–" + log.out + " (ngắt công)", !!log.otConfirmed);
+          var entT = mObjT.days[key];
+          if (!entT || entT.auto) {
+            var hT = autoFinalHours(log);
+            if (hT >= 0.5 && !(entT && entT.worked && Math.abs(toNumber(entT.hours) - hT) < 0.01)) {
+              autoWriteDay(key, hT, autoFinalNote(log, "tracker"), false);
               changed = true;
             }
           }
@@ -4271,6 +4305,8 @@
               liveStr = autoFormatDuration(winTracker.last.liveHours);
               if (winTracker.last.in) effStartStr = winTracker.last.in;
             }
+            var capNow = !log.otConfirmed && nowMin >= aToMin(c.endFrom);
+            if (capNow) liveStr = autoFormatDuration(autoCalcHours(inM, 0, true));
             var fromNote = log.assumedStart || (winTracker.online && winTracker.last && winTracker.last.assumedStart)
               ? ('tính từ giờ chuẩn ' + (c.stdStart || '07:30') + ' → bây giờ')
               : ('tính từ ' + effStartStr + ' → bây giờ');
@@ -4282,17 +4318,20 @@
               '</strong> <span class="muted">(' + fromNote + ')</span>';
             if (log.otConfirmed) {
               var otNowH = Math.max(0, autoCalcHours(inM, nowMin, false) - STD_HOURS);
-              stText += '<br><strong style="color:#dc2626;">Đã xác nhận tăng ca: ' + autoFormatDuration(otNowH) + ' (tính đến giờ tắt máy)</strong>';
+              stText += '<br><strong style="color:#dc2626;">Đang tính tăng ca' + (log.otAuto ? ' (tự động vì máy mở quá ' + (c.otFrom || '19:00') + ')' : '') + ': ' + autoFormatDuration(otNowH) + ' — tính đến giờ tắt máy</strong>';
+            } else if (capNow) {
+              stText += '<br><span class="muted">Đã tới giờ ra chuẩn ' + (c.stdEnd || '18:00') + ' — nếu máy còn mở quá ' + (c.otFrom || '19:00') + ' app tự tính tăng ca; tắt máy trước đó thì chốt công luôn.</span>';
             }
           } else if (log.status === "written") {
-            stText = log.otConfirmed
-              ? 'Đã chốt <strong>tăng ca</strong> đến ' + log.out + ' · Tăng ca: ' + autoFormatDuration(Math.max(0, autoCalcHours(inM, aToMin(log.out), false) - STD_HOURS))
-              : log.interrupted
-              ? 'Đã chốt do <strong>ngắt công</strong> (máy tắt lâu) · Giờ thực tế: ' + log.in + '–' + log.out +
-                ' <button type="button" class="btn btn-soft-primary btn-sm" data-auto-resume="1">Máy vẫn bật — tính tiếp đến bây giờ</button>'
-              : "Đã chấm công tự động";
+            var finH = autoFinalHours(log);
+            stText = 'Máy tắt lúc <strong>' + log.out + '</strong> → đã chốt công <strong>' + autoFormatDuration(finH) + '</strong>' +
+              (log.otConfirmed ? ' · có <strong>tăng ca ' + autoFormatDuration(Math.max(0, finH - STD_HOURS)) + '</strong>' : '') +
+              (log.interrupted
+                ? '<br><em>Ngắt công: máy tắt từ ' + log.out + ' quá ' + Math.round((toNumber(c.gapMaxMin) || 120) / 60) + 'h không bật lại.</em> ' +
+                  '<button type="button" class="btn btn-soft-primary btn-sm" data-auto-resume="1">Máy vẫn bật — tính tiếp đến bây giờ</button>'
+                : '');
           } else if (log.status === "pending") {
-            stText = "Cần bạn xác nhận giờ làm (xem bên dưới)";
+            stText = "Đang xử lý…";
           } else if (log.status === "dismissed") {
             stText = log.interrupted
               ? 'Đã ngắt công hôm nay (máy tắt lâu, giờ làm quá ngắn) <button type="button" class="btn btn-soft-primary btn-sm" data-auto-resume="1">Máy vẫn bật — tính tiếp đến bây giờ</button>'
@@ -4337,6 +4376,8 @@
         document.getElementById("autoLunch").value = c.lunch;
         var otFromEl = document.getElementById("autoOtFrom");
         if (otFromEl) otFromEl.value = c.otFrom || "19:00";
+        var otAutoEl = document.getElementById("autoOtAuto");
+        if (otAutoEl) otAutoEl.checked = c.autoOt !== false;
         document.getElementById("autoStartDate").value = auto.startDate;
         var gapEl = document.getElementById("autoGapMax");
         if (gapEl) gapEl.value = toNumber(c.gapMaxMin) || 120;
@@ -4362,6 +4403,8 @@
           } else if (e.target.id === "autoGapMax") {
             auto.cfg.gapMaxMin = Math.max(30, Math.min(480, toNumber(e.target.value) || 120));
             e.target.value = auto.cfg.gapMaxMin;
+          } else if (e.target.id === "autoOtAuto") {
+            auto.cfg.autoOt = !!e.target.checked;
           } else if (e.target.id === "autoAssumeStd") {
             auto.cfg.assumeStdStart = !!e.target.checked;
           } else if (map[e.target.id]) {
