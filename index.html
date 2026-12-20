@@ -371,6 +371,12 @@
     .auto-ot-label input { width: 22px; height: 22px; accent-color: #7c5cbf; cursor: pointer; }
     .auto-ot-info { font-size: 0.8rem; color: var(--text-muted); }
     body.dark-mode .auto-ot-label { color: #f87171; }
+    .auto-sun-row { margin-top: 10px; padding: 10px 12px; border: 1px solid #fb7185; background: rgba(251,113,133,.10); border-radius: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; font-size: 0.9rem; font-weight: 700; }
+    .auto-sun-title { color: #be123c; font-weight: 800; text-transform: uppercase; }
+    .auto-sun-row label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+    .auto-sun-row input[type=radio] { width: 18px; height: 18px; accent-color: #be123c; }
+    .auto-sun-row .tbl-input { width: 110px; text-align: left; }
+    body.dark-mode .auto-sun-title { color: #fda4af; }
     .auto-pending-item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border: 1px solid var(--warning); background: var(--warning-bg); border-radius: 10px; font-size: 0.84rem; }
     .auto-pending-item .tbl-input { width: 80px; }
 
@@ -1567,6 +1573,14 @@
         <div id="autoOtRow" class="auto-ot-row" style="display:none;">
           <label class="auto-ot-label"><span>Xác nhận TC :</span><input type="checkbox" id="autoOtConfirm" /></label>
           <span id="autoOtInfo" class="auto-ot-info"></span>
+        </div>
+        <div id="autoSunRow" class="auto-sun-row" style="display:none;">
+          <span class="auto-sun-title">Chủ nhật — xác nhận đi làm :</span>
+          <label><input type="radio" name="autoSunMode" value="" /> Không đi làm</label>
+          <label><input type="radio" name="autoSunMode" value="normal" /> Chủ nhật thường</label>
+          <label><input type="radio" name="autoSunMode" value="ot" /> Chủ nhật tăng ca (200%)</label>
+          <label class="auto-sun-in">Giờ vào <input type="time" id="autoSunIn" class="tbl-input" /></label>
+          <span id="autoSunInfo" class="auto-ot-info"></span>
         </div>
         <div id="autoPending" class="auto-pending"></div>
         <details class="auto-settings">
@@ -3133,6 +3147,9 @@
           var isHoliday = !!(rawEntry && rawEntry.isHoliday);
           var note = rawEntry && rawEntry.note ? String(rawEntry.note) : "";
           var pubHolName = getHolidaysOfYear(year)[dateKey] || "";
+          // Chủ nhật thường: tính như ngày thường (9,5h chuẩn + >9,5h là 150%). Mặc định Chủ nhật = tăng ca 200%
+          var sunNormal = isSunday && !!(rawEntry && rawEntry.sunMode === "normal");
+          var sunOT = isSunday && !sunNormal;
 
           var stdPart = 0;
           var otWeekPart = 0;
@@ -3142,7 +3159,7 @@
             workedDaysCount += 1;
             calActualTotalHours += hours;
 
-            if (isSunday) {
+            if (sunOT) {
               otSunPart = hours;
               calOtSunHours += hours;
             } else {
@@ -3168,6 +3185,7 @@
             dateKey: dateKey,
             dow: dow,
             isSunday: isSunday,
+            sunNormal: sunNormal,
             worked: worked,
             hours: hours,
             stdPart: stdPart,
@@ -3495,7 +3513,7 @@
             var isOpen = state.editingDateKey === it.dateKey;
             var badges = [];
             badges.push('<strong class="tabular">Tổng: ' + formatHours(it.hours) + '</strong>');
-            if (it.isSunday) {
+            if (it.isSunday && !it.sunNormal) {
               badges.push('<span class="ot-tag sun tabular">TC CN 200%: ' + formatHours(it.otSunPart) + '</span>');
             } else {
               badges.push('<span class="tabular" style="color:var(--text-muted);">Chuẩn: ' + formatHours(it.stdPart) + '</span>');
@@ -3503,6 +3521,7 @@
                 badges.push('<span class="ot-tag tabular">TC 150%: +' + formatHours(it.otWeekPart) + '</span>');
               }
             }
+            if (it.isSunday && it.sunNormal) badges.push('<span class="dow-pill" style="background:var(--success-bg); color:var(--success);">Chủ nhật thường</span>');
             if (it.isHoliday) badges.push('<span class="dow-pill" style="background:var(--warning-bg); color:var(--warning);">Ngày lễ</span>');
             if (it.isNight) badges.push('<span class="dow-pill" style="background:var(--purple-bg); color:var(--purple);">Ca đêm</span>');
             if (it.note) badges.push('<span style="color:var(--text-muted);">· ' + escapeHtml(it.note) + '</span>');
@@ -3519,6 +3538,11 @@
                     '<label class="field-lbl">Ghi chú</label>' +
                     '<input type="text" id="edNote-' + it.dateKey + '" value="' + escapeHtml(it.note) + '" placeholder="VD: Làm 8h, tăng ca..." class="field-inp" />' +
                   '</div>' +
+                  (it.isSunday
+                    ? '<div><label class="field-lbl">Loại chủ nhật</label><select id="edSun-' + it.dateKey + '" class="field-inp">' +
+                        '<option value="ot"' + (!it.sunNormal ? ' selected' : '') + '>Tăng ca 200%</option>' +
+                        '<option value="normal"' + (it.sunNormal ? ' selected' : '') + '>Chủ nhật thường</option></select></div>'
+                    : '') +
                   '<div class="check-row">' +
                     '<label><input type="checkbox" id="edNight-' + it.dateKey + '"' + (it.isNight ? ' checked' : '') + ' /> Ca đêm</label>' +
                     '<label><input type="checkbox" id="edHol-' + it.dateKey + '"' + (it.isHoliday ? ' checked' : '') + ' /> Ngày lễ</label>' +
@@ -3984,7 +4008,7 @@
         return h + "h " + String(m).padStart(2, "0") + "p";
       }
 
-      function autoWriteDay(key, hours, label, confirmed) {
+      function autoWriteDay(key, hours, label, confirmed, sunMode) {
         var ym = key.slice(0, 7);
         var mObj = getMonthObj(ym);
         mObj.days = mObj.days || {};
@@ -3994,7 +4018,8 @@
           isNight: false,
           isHoliday: false,
           note: label,
-          auto: !confirmed
+          auto: !confirmed,
+          sunMode: sunMode || undefined
         };
         mObj.manualHoursMode = false;
       }
@@ -4006,12 +4031,16 @@
       //  • Máy tắt > 2h không bật lại: ngắt công, chốt đúng lúc máy tắt (giờ hoạt động cuối cùng)
       function autoFinalHours(log) {
         var inM = aToMin(log.in), outM = aToMin(log.out);
+        // Chủ nhật đã xác nhận đi làm: tính thẳng từ giờ vào đến giờ tắt máy (không chặn ở 18:00)
+        if (log.sunMode) return autoCalcHours(inM, outM, false);
         if (log.otConfirmed) return autoCalcHours(inM, outM, false);
         return autoCalcHours(inM, outM, outM >= aToMin(auto.cfg.endFrom));
       }
 
       function autoFinalNote(log, why) {
-        var head = log.otConfirmed
+        var head = log.sunMode
+          ? (log.sunMode === "normal" ? "Chủ nhật thường " : "Chủ nhật tăng ca 200% ") + log.in + "–" + log.out
+          : log.otConfirmed
           ? "Tăng ca " + log.in + "–" + log.out
           : "Tự động " + log.in + "–" + (aToMin(log.out) >= aToMin(auto.cfg.endFrom) ? auto.cfg.stdEnd : log.out);
         return head + (why ? " (" + why + ")" : "");
@@ -4029,7 +4058,7 @@
           if (ent && ent.auto) { delete mObj.days[key]; return true; }
           return false;
         }
-        autoWriteDay(key, h, autoFinalNote(log, why), false);
+        autoWriteDay(key, h, autoFinalNote(log, why), false, log.sunMode);
         log.status = "written";
         return true;
       }
@@ -4041,8 +4070,94 @@
           lg.otConfirmed = false;
           lg.otAuto = false;
           lg.otOff = true;
+          // Người dùng tự sửa tay ngày Chủ nhật → app thôi tự chấm Chủ nhật đó
+          if (lg.sunMode) { lg.sunMode = ""; lg.status = "dismissed"; }
           autoSave();
           autoPendingSig = null;
+        }
+      }
+
+      // ===== CHỦ NHẬT: xác nhận đi làm (thường / tăng ca 200%) =====
+      var sunInDraft = "";
+
+      function autoSetSunMode(mode) {
+        var now = new Date();
+        var key = aDateKey(now);
+        var nowMin = now.getHours() * 60 + now.getMinutes();
+        if (!autoIsSunday(key)) return;
+        var mObj = getMonthObj(key.slice(0, 7));
+        mObj.days = mObj.days || {};
+        var log = auto.log[key];
+        if (!mode) {
+          // Không đi làm Chủ nhật
+          if (log) { log.sunMode = ""; log.status = "dismissed"; delete log.interrupted; }
+          if (mObj.days[key]) delete mObj.days[key];
+          sunInDraft = "";
+          autoSave();
+          saveToStorage();
+          renderAll();
+          showToast("Chủ nhật: không đi làm — đã bỏ chấm công ngày hôm nay");
+          return;
+        }
+        var inEl = document.getElementById("autoSunIn");
+        var inStr = (inEl && inEl.value) || sunInDraft || (log && log.in) || auto.cfg.stdStart || "07:30";
+        if (!log) log = auto.log[key] = { in: inStr, out: aToStr(nowMin), status: "open" };
+        log.in = inStr;
+        log.sunMode = mode;
+        log.status = "open";
+        log.otConfirmed = false;
+        log.otAuto = false;
+        delete log.interrupted;
+        if (aToMin(log.out) < nowMin) log.out = aToStr(nowMin);
+        autoSave();
+        autoPendingSig = null;
+        autoTick();
+        showToast(mode === "normal"
+          ? "Đã chấm Chủ nhật thường — tính công như ngày thường, từ " + inStr
+          : "Đã chấm Chủ nhật tăng ca 200% — tính từ " + inStr + " đến lúc tắt máy", "success");
+      }
+
+      function autoSetSunIn(v) {
+        sunInDraft = v || "";
+        var key = aDateKey(new Date());
+        var log = auto.log[key];
+        if (log && log.sunMode && v) {
+          log.in = v;
+          autoSave();
+          autoPendingSig = null;
+          autoTick();
+        }
+      }
+
+      function autoRenderSunRow(key, nowMin, log) {
+        var row = document.getElementById("autoSunRow");
+        if (!row) return;
+        var c = auto.cfg;
+        var show = !!(c.enabled && autoIsSunday(key) && key >= auto.startDate);
+        row.style.display = show ? "" : "none";
+        if (!show) return;
+        var mObj = state.months[key.slice(0, 7)];
+        var ent = mObj && mObj.days && mObj.days[key];
+        var mode = (log && log.sunMode) || (ent && ent.worked ? (ent.sunMode === "normal" ? "normal" : "ot") : "");
+        var radios = document.querySelectorAll('input[name="autoSunMode"]');
+        for (var i = 0; i < radios.length; i++) radios[i].checked = (radios[i].value === mode);
+        var inEl = document.getElementById("autoSunIn");
+        if (inEl && document.activeElement !== inEl) {
+          inEl.value = (log && log.sunMode) ? log.in : (sunInDraft || (log && log.in) || c.stdStart || "07:30");
+        }
+        var info = document.getElementById("autoSunInfo");
+        if (!info) return;
+        if (log && log.sunMode) {
+          var endM = log.status === "open" ? nowMin : aToMin(log.out);
+          var h = autoCalcHours(aToMin(log.in), endM, false);
+          info.textContent = (log.sunMode === "normal"
+            ? "Chủ nhật thường: " + autoFormatDuration(h) + " (chuẩn 9,5h, vượt tính 150%)"
+            : "Tăng ca 200%: " + autoFormatDuration(h)) +
+            (log.status === "open" ? " · tính đến lúc tắt máy" : " · đã chốt lúc " + log.out);
+        } else if (mode) {
+          info.textContent = "Đã chấm tay trên lịch — " + (mode === "normal" ? "Chủ nhật thường" : "tăng ca 200%");
+        } else {
+          info.textContent = "Hôm nay Chủ nhật: chọn nếu đi làm. Giờ vào có thể sửa cho đúng.";
         }
       }
 
@@ -4102,30 +4217,34 @@
       // Đưa giờ live (đang chạy) ngay vào ô lịch ngày hôm nay — ghi đè bản auto/chuẩn 9.5h
       function autoSyncLiveToCalendar(key, log, nowMin) {
         if (!log || log.status !== "open") return false;
-        if (autoIsSunday(key) || key < auto.startDate) return false;
+        if ((autoIsSunday(key) && !log.sunMode) || key < auto.startDate) return false;
         var mObj = getMonthObj(key.slice(0, 7));
         mObj.days = mObj.days || {};
         var entry = mObj.days[key];
-        var otOn = !!log.otConfirmed;
-        // Không đè ô người dùng đã sửa tay — trừ khi đang tính tăng ca
-        if (entry && entry.worked && entry.auto === false && !otOn) return false;
+        var isSunRun = !!log.sunMode;
+        var otOn = !!log.otConfirmed && !isSunRun;
+        // Không đè ô người dùng đã sửa tay — trừ khi đang tính tăng ca / đã xác nhận đi làm Chủ nhật
+        if (entry && entry.worked && entry.auto === false && !otOn && !isSunRun) return false;
         var inM = aToMin(log.in);
         // Sau giờ ra chuẩn mà chưa tới mốc tăng ca: giữ nguyên giờ chuẩn, chưa tính thêm
-        var capped = !otOn && nowMin >= aToMin(auto.cfg.endFrom);
+        var capped = !otOn && !isSunRun && nowMin >= aToMin(auto.cfg.endFrom);
         var liveH = capped ? autoCalcHours(inM, 0, true) : autoCalcHours(inM, nowMin, false);
-        if (!otOn && !capped && winTracker.online && winTracker.last && typeof winTracker.last.liveHours === "number") {
+        if (!otOn && !capped && !isSunRun && winTracker.online && winTracker.last && typeof winTracker.last.liveHours === "number") {
           liveH = winTracker.last.liveHours;
         }
         if (liveH < 0.05) return false;
-        var note = otOn ? "Tăng ca " + log.in + "→bây giờ (đang chạy)"
+        var note = isSunRun
+          ? (log.sunMode === "normal" ? "Chủ nhật thường " : "Chủ nhật tăng ca 200% ") + log.in + "→bây giờ (đang chạy)"
+          : otOn ? "Tăng ca " + log.in + "→bây giờ (đang chạy)"
           : (capped ? "Tự động " + log.in + "–" + auto.cfg.stdEnd + " (đang chạy)" : "Đang làm " + log.in + "→bây giờ");
         var prev = entry && entry.worked ? Number(entry.hours) : -1;
         // Ghi khi đổi ≥ ~3 phút, hoặc lần đầu chuyển từ bản chuẩn/cũ sang live
         var alreadyLive = entry && entry.live && entry.auto;
-        if (Math.abs(prev - liveH) < 0.05 && alreadyLive) return false;
+        if (Math.abs(prev - liveH) < 0.05 && alreadyLive && (entry.sunMode || "") === (log.sunMode || "")) return false;
         mObj.days[key] = {
           worked: true,
           hours: liveH,
+          sunMode: log.sunMode || undefined,
           isNight: false,
           isHoliday: false,
           note: note,
@@ -4141,7 +4260,8 @@
         var log = auto.log[key];
         if (!log || log.status === "dismissed") return false;
         // Chỉ tự chấm từ ngày bắt đầu trở đi, và không bao giờ tự chấm Chủ nhật
-        if (key < auto.startDate || autoIsSunday(key)) { log.status = "dismissed"; return false; }
+        // Chủ nhật mặc định nghỉ — chỉ chấm khi đã xác nhận đi làm (sunMode)
+        if (key < auto.startDate || (autoIsSunday(key) && !log.sunMode)) { log.status = "dismissed"; return false; }
         var mObj = getMonthObj(key.slice(0, 7));
         mObj.days = mObj.days || {};
         var entry = mObj.days[key];
@@ -4151,7 +4271,7 @@
 
         if (log.status === "open") {
           // Người dùng đã tự sửa tay ngày này → app không đè
-          if (entry && entry.auto === false && !log.otConfirmed) { log.status = "dismissed"; return false; }
+          if (entry && entry.auto === false && !log.otConfirmed && !log.sunMode) { log.status = "dismissed"; return false; }
           // Hôm nay: máy còn chạy, giờ live đã được đẩy vào lịch
           if (isToday) return false;
           // Ngày đã qua: tự chốt đúng giờ máy tắt, không cần thao tác gì
@@ -4164,7 +4284,7 @@
           if (!entry) { log.status = "dismissed"; return false; }
           if (entry.auto === false) return false; // người dùng đã sửa tay
           if (Math.abs(toNumber(entry.hours) - hW) < 0.01) return false;
-          autoWriteDay(key, hW, autoFinalNote(log, "máy tắt lúc " + log.out), false);
+          autoWriteDay(key, hW, autoFinalNote(log, "máy tắt lúc " + log.out), false, log.sunMode);
           return true;
         }
         return false;
@@ -4207,7 +4327,7 @@
 
         // Máy còn mở quá mốc tăng ca (19:00) → tự tính tăng ca, không cần bấm xác nhận
         log = auto.log[key];
-        if (log && log.status === "open" && auto.cfg.autoOt !== false && !log.otConfirmed && !log.otOff) {
+        if (log && log.status === "open" && auto.cfg.autoOt !== false && !log.otConfirmed && !log.otOff && !log.sunMode) {
           var otFromM = aToMin(auto.cfg.otFrom || "19:00");
           if (nowMin >= otFromM && aToMin(log.in) < otFromM && !autoIsSunday(key) && key >= auto.startDate) {
             log.otConfirmed = true;
@@ -4219,7 +4339,7 @@
 
         // Đang tính tăng ca: giờ tắt máy = lần cuối app còn thấy máy chạy (không phụ thuộc nguồn chậm của tracker)
         log = auto.log[key];
-        if (log && log.otConfirmed && log.status === "open" && aToMin(log.out) < nowMin) {
+        if (log && (log.otConfirmed || log.sunMode) && log.status === "open" && aToMin(log.out) < nowMin) {
           log.out = aToStr(nowMin);
         }
 
@@ -4232,7 +4352,7 @@
           if (!entT || entT.auto) {
             var hT = autoFinalHours(log);
             if (hT >= 0.5 && !(entT && entT.worked && Math.abs(toNumber(entT.hours) - hT) < 0.01)) {
-              autoWriteDay(key, hT, autoFinalNote(log, "tracker"), false);
+              autoWriteDay(key, hT, autoFinalNote(log, "tracker"), false, log.sunMode);
               changed = true;
             }
           }
@@ -4286,8 +4406,8 @@
         var txt;
         if (!c.enabled) {
           txt = '<span class="muted">Đang tắt — chấm công thủ công như bình thường.</span>';
-        } else if (autoIsSunday(key)) {
-          txt = '<span class="muted">Hôm nay là Chủ nhật — không tự chấm công.</span>';
+        } else if (autoIsSunday(key) && !(log && log.sunMode)) {
+          txt = '<span class="muted">Hôm nay là Chủ nhật — mặc định nghỉ. Nếu đi làm, chọn <strong>Chủ nhật thường</strong> hoặc <strong>Chủ nhật tăng ca (200%)</strong> bên dưới để app tự chấm công.</span>';
         } else if (key < auto.startDate) {
           txt = '<span class="muted">Tự chấm công sẽ bắt đầu từ ngày ' + auto.startDate.slice(8, 10) + '/' + auto.startDate.slice(5, 7) + '/' + auto.startDate.slice(0, 4) + '.</span>';
         } else if (!log) {
@@ -4301,11 +4421,11 @@
           var stText = "";
           if (log.status === "open") {
             // Ưu tiên liveHours từ Windows Tracker nếu có
-            if (winTracker.online && winTracker.last && typeof winTracker.last.liveHours === "number") {
+            if (!log.sunMode && winTracker.online && winTracker.last && typeof winTracker.last.liveHours === "number") {
               liveStr = autoFormatDuration(winTracker.last.liveHours);
               if (winTracker.last.in) effStartStr = winTracker.last.in;
             }
-            var capNow = !log.otConfirmed && nowMin >= aToMin(c.endFrom);
+            var capNow = !log.sunMode && !log.otConfirmed && nowMin >= aToMin(c.endFrom);
             if (capNow) liveStr = autoFormatDuration(autoCalcHours(inM, 0, true));
             var fromNote = log.assumedStart || (winTracker.online && winTracker.last && winTracker.last.assumedStart)
               ? ('tính từ giờ chuẩn ' + (c.stdStart || '07:30') + ' → bây giờ')
@@ -4316,7 +4436,9 @@
             stText =
               '<strong style="color:var(--success);">Đã làm việc đến hiện tại: ' + liveStr +
               '</strong> <span class="muted">(' + fromNote + ')</span>';
-            if (log.otConfirmed) {
+            if (log.sunMode) {
+              stText += '<br><strong style="color:#be123c;">' + (log.sunMode === "normal" ? 'Chủ nhật thường (tính như ngày thường)' : 'Chủ nhật tăng ca 200%') + ' — tính từ ' + log.in + ' đến lúc tắt máy</strong>';
+            } else if (log.otConfirmed) {
               var otNowH = Math.max(0, autoCalcHours(inM, nowMin, false) - STD_HOURS);
               stText += '<br><strong style="color:#dc2626;">Đang tính tăng ca' + (log.otAuto ? ' (tự động vì máy mở quá ' + (c.otFrom || '19:00') + ')' : '') + ': ' + autoFormatDuration(otNowH) + ' — tính đến giờ tắt máy</strong>';
             } else if (capNow) {
@@ -4341,6 +4463,7 @@
         }
         el.innerHTML = txt;
         autoRenderOtRow(key, nowMin, log);
+        autoRenderSunRow(key, nowMin, log);
 
         var pend = autoPendingList();
         var sig = pend.map(function (k) { return k + auto.log[k].out; }).join("|");
@@ -4415,6 +4538,8 @@
           var map = { autoStartFrom: "startFrom", autoStartTo: "startTo", autoStdStart: "stdStart",
                       autoEndFrom: "endFrom", autoEndTo: "endTo", autoStdEnd: "stdEnd", autoLunch: "lunch",
                       autoOtFrom: "otFrom" };
+          if (e.target.name === "autoSunMode") { autoSetSunMode(e.target.value); return; }
+          if (e.target.id === "autoSunIn") { autoSetSunIn(e.target.value); return; }
           if (e.target.id === "autoOtConfirm") { autoSetOtConfirm(e.target.checked); return; }
           if (e.target.id === "autoEnabled") {
             auto.cfg.enabled = e.target.checked;
@@ -4951,6 +5076,8 @@
           var newNote = String(document.getElementById("edNote-" + targetKey).value || "").trim();
           var newNight = !!document.getElementById("edNight-" + targetKey).checked;
           var newHol = !!document.getElementById("edHol-" + targetKey).checked;
+          var sunSel = document.getElementById("edSun-" + targetKey);
+          var newSunMode = sunSel && sunSel.value === "normal" ? "normal" : undefined;
 
           if (newHours <= 0) {
             delete mObj2.days[targetKey];
@@ -4962,7 +5089,8 @@
               isNight: newNight,
               isHoliday: newHol,
               note: newNote,
-              auto: false
+              auto: false,
+              sunMode: newSunMode
             };
             showToast("Đã cập nhật " + formatHours(newHours) + " cho ngày " + targetKey.slice(8, 10) + "/" + targetKey.slice(5, 7), "success");
           }
